@@ -156,7 +156,7 @@ export default async function EditSiswaPage({ params }) {
       <form action={simpanSiswa}>
         <section>
           <p>
-            <label htmlFor="nama">Nama lengkap (wajib)</label>
+            <label htmlFor="nama">Nama lengkap</label>
             <br />
             <input
               id="nama"
@@ -167,7 +167,7 @@ export default async function EditSiswaPage({ params }) {
             />
           </p>
           <p>
-            <label htmlFor="nis">NIS (wajib)</label>
+            <label htmlFor="nis">NIS </label>
             <br />
             <input
               id="nis"

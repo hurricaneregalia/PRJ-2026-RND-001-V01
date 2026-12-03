@@ -136,10 +136,10 @@ describe('attendance-batch-repository', () => {
     const payload = {
       operationId: OP,
       operationTimestamp: TS,
-      dataRanges: [{ range: 'absensi!A2:K2', values: ['a'] }],
+      dataRanges: [{ range: 'absensi!A2:K2', values: [['a']] }],
       auditEntries: [
-        { range: 'audit_log!A2:J2', values: ['b'] },
-        { range: 'audit_log!A3:J3', values: ['c'] },
+        { range: 'audit_log!A2:J2', values: [['b']] },
+        { range: 'audit_log!A3:J3', values: [['c']] },
       ],
     };
 
@@ -147,9 +147,9 @@ describe('attendance-batch-repository', () => {
 
     expect(updateRanges).toHaveBeenCalledTimes(1);
     expect(updateRanges).toHaveBeenCalledWith([
-      { range: 'absensi!A2:K2', values: ['a'] },
-      { range: 'audit_log!A2:J2', values: ['b'] },
-      { range: 'audit_log!A3:J3', values: ['c'] },
+      { range: 'absensi!A2:K2', values: [['a']] },
+      { range: 'audit_log!A2:J2', values: [['b']] },
+      { range: 'audit_log!A3:J3', values: [['c']] },
     ]);
     expect(response).toEqual({ updatedRows: 3 });
   });
@@ -266,13 +266,13 @@ describe('attendance-batch-repository', () => {
       'audit_log!A2:J2',
       'audit_log!A3:J3',
     ]);
-    expect(request.payload.auditEntries[0].values[1]).toBe(
+    expect(request.payload.auditEntries[0].values[0][1]).toBe(
       `${OP}:absensi:${ABSENSI}`,
     );
-    expect(request.payload.auditEntries[0].values[9]).toBe(TS);
-    expect(request.payload.dataRanges[0].values[1]).toBe('KLS-0001');
-    expect(request.payload.dataRanges[0].values[8]).toBe(USER);
-    expect(request.payload.dataRanges[1].values[1]).toBe(ABSENSI);
+    expect(request.payload.auditEntries[0].values[0][9]).toBe(TS);
+    expect(request.payload.dataRanges[0].values[0][1]).toBe('KLS-0001');
+    expect(request.payload.dataRanges[0].values[0][8]).toBe(USER);
+    expect(request.payload.dataRanges[1].values[0][1]).toBe(ABSENSI);
   });
 
   it('keeps supplied audit ids during retry preparation', () => {
@@ -282,7 +282,7 @@ describe('attendance-batch-repository', () => {
     const request = buildBatchRequest(requestArgs({ auditIds: provided }));
 
     expect(request.resolvedAuditIds[`${OP}:absensi:${ABSENSI}`]).toBe('AUD-0042');
-    expect(request.payload.auditEntries[0].values[0]).toBe('AUD-0042');
+    expect(request.payload.auditEntries[0].values[0][0]).toBe('AUD-0042');
   });
 
   it.each([

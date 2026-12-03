@@ -19,7 +19,12 @@ export default async function AdminLayout({ children }) {
   const session = await auth();
   const user = session?.user;
 
-  if (!user || user.bootstrapPending || user.role !== "Admin" || user.accountStatus !== "active") {
+  if (
+    !user ||
+    user.bootstrapPending ||
+    user.role !== "Admin" ||
+    user.accountStatus !== "active"
+  ) {
     redirect("/login");
   }
 
@@ -36,7 +41,13 @@ export default async function AdminLayout({ children }) {
       <header>
         <p>
           <Link href="/admin/">
-            <Image src={sekolah?.logo || DEFAULT_LOGO} alt={sekolah?.nama_sekolah || "Logo sekolah"} width={40} height={40} unoptimized />{" "}
+            <Image
+              src={sekolah?.logo || DEFAULT_LOGO}
+              alt={sekolah?.nama_sekolah || "Logo sekolah"}
+              width={40}
+              height={40}
+              unoptimized
+            />{" "}
             {sekolah?.nama_sekolah || "Informasi sekolah belum tersedia."}
           </Link>
         </p>
@@ -46,8 +57,27 @@ export default async function AdminLayout({ children }) {
       <form action={logout}>
         <button type="submit">Logout</button>
       </form>
+      <ul>
+        <li>
+          <Link href="/admin/">Dashboard</Link>
+        </li>{" "}
+        <li>
+          <Link href="/admin/absensi">Absensi</Link>
+        </li>
+        <li>
+          <Link href="/admin/siswa">Siswa</Link>
+        </li>
+        <li>
+          <Link href="/admin/kelas">Kelas</Link>
+        </li>
+        <li>
+          <Link href="/admin/profil">Profil</Link>
+        </li>
+      </ul>
       {children}
-      <footer>{sekolah?.nama_sekolah || "Informasi sekolah belum tersedia."}</footer>
+      <footer>
+        {sekolah?.nama_sekolah || "Informasi sekolah belum tersedia."}
+      </footer>
     </>
   );
 }

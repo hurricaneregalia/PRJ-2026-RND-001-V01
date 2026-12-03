@@ -349,14 +349,14 @@ export function buildBatchRequest({
     const entry = baseline.absensi.recordById.get(absensiId);
     dataRanges.push({
       range: buildRange(TABLE.absensi, baseline.absensi.header, entry.rowNumber),
-      values: rowValues(baseline.absensi.header, nextAbsensi),
+      values: [rowValues(baseline.absensi.header, nextAbsensi)],
     });
   }
   for (const item of nextDetails) {
     const entry = baseline.detail.recordById.get(item.absensiDetailId);
     dataRanges.push({
       range: buildRange(TABLE.detail, baseline.detail.header, entry.rowNumber),
-      values: rowValues(baseline.detail.header, item.next),
+      values: [rowValues(baseline.detail.header, item.next)],
     });
   }
   const auditEntries = keys.map((key, index) => {
@@ -380,7 +380,7 @@ export function buildBatchRequest({
         baseline.audit.header,
         Math.max(1, baseline.audit.maxRowNumber) + index + 1,
       ),
-      values: rowValues(baseline.audit.header, row),
+      values: [rowValues(baseline.audit.header, row)],
     };
   });
   return {

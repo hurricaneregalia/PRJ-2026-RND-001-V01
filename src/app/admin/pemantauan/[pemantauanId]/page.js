@@ -14,6 +14,7 @@ import { listRiwayatKontakByPemantauanId } from "@/repositories/riwayat-kontak-r
 import ContactHistoryList from "@/components/ui/contact-history-list";
 import { todayDate } from "@/lib/date-time";
 import { recordAuditUpdate } from "@/repositories/audit-log-repository";
+import FormattedDate from "@/components/ui/formatted-date";
 
 export const instant = false;
 
@@ -39,8 +40,12 @@ export default async function DetailPemantauanPage({ params }) {
 
   const siswa = await getSiswaById(pemantauan.siswa_id);
   const kelas = await getKelasById(pemantauan.kelas_id);
-  const riwayat = await listRiwayatKontakByPemantauanId(pemantauan.pemantauan_id);
-  const riwayatTerurut = [...riwayat].sort((left, right) => String(right.tanggal_kontak).localeCompare(String(left.tanggal_kontak)));
+  const riwayat = await listRiwayatKontakByPemantauanId(
+    pemantauan.pemantauan_id,
+  );
+  const riwayatTerurut = [...riwayat].sort((left, right) =>
+    String(right.tanggal_kontak).localeCompare(String(left.tanggal_kontak)),
+  );
 
   async function selesaikanPemantauan() {
     "use server";
@@ -70,20 +75,31 @@ export default async function DetailPemantauanPage({ params }) {
         <h1>Detail Pemantauan</h1>
         <p>
           <Link href="/admin">Dashboard</Link> /{" "}
-          <Link href="/admin/pemantauan">Pemantauan Ketidakhadiran</Link> / Detail
+          <Link href="/admin/pemantauan">Pemantauan Ketidakhadiran</Link> /
+          Detail
         </p>
       </header>
 
       <section>
-        <h2>Informasi Pemantauan</h2>
+        <h2>{siswa?.nama || pemantauan.siswa_id}</h2>
         <ul>
           <li>ID: {pemantauan.pemantauan_id}</li>
-          <li>Siswa: {siswa?.nama || pemantauan.siswa_id}</li>
           <li>NIS: {siswa?.nis || "-"}</li>
-          <li>Kelas: {kelas?.nama_kelas || pemantauan.kelas_id}</li>
-          <li>Tanggal Mulai: {pemantauan.tanggal_mulai}</li>
-          <li>Tanggal Selesai: {pemantauan.tanggal_selesai || "-"}</li>
-          <li>Jumlah Alpa Terakhir: {pemantauan.jumlah_alpa_terakhir}</li>
+          <li>
+            Kelas:{" "}
+            <Link href={`/admin/kelas/${pemantauan.kelas_id}`}>
+              {kelas?.nama_kelas || pemantauan.kelas_id}
+            </Link>
+          </li>
+          <li>
+            Tanggal Mulai: <FormattedDate date={pemantauan.tanggal_mulai} />
+          </li>
+          <li>
+            Tanggal Selesai: <FormattedDate date={pemantauan.tanggal_selesai} />
+          </li>
+        </ul>
+        <ul>
+          <li>Jumlah Alpa: {pemantauan.jumlah_alpa_terakhir}</li>
           <li>Status: {pemantauan.status_pemantauan}</li>
         </ul>
       </section>

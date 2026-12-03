@@ -7,6 +7,9 @@ import { listSiswa } from "@/repositories/siswa-repository";
 import { listKelasSiswa } from "@/repositories/kelas-siswa-repository";
 import { listKelas } from "@/repositories/kelas-repository";
 import { listUsers } from "@/repositories/user-repository";
+import { listAbsensi } from "@/repositories/absensi-repository";
+import { listAbsensiDetail } from "@/repositories/absensi-detail-repository";
+import AbsensiDataSiswa from "@/components/ui/absensi-data-siswa";
 
 export const instant = false;
 
@@ -27,6 +30,40 @@ export default async function DaftarSiswaPage() {
       .filter((item) => item.status_keanggotaan === "aktif")
       .map((item) => [item.siswa_id, item]),
   );
+  const absensi = await listAbsensi();
+  const detail = await listAbsensiDetail();
+  const finalAbsensiIds = new Set(
+    absensi
+      .filter((item) => item.status_absensi === "final")
+      .map((item) => item.absensi_id),
+  );
+  const absensiById = new Map(absensi.map((item) => [item.absensi_id, item]));
+  const rekapBySiswa = new Map();
+  const statusTerakhirBySiswa = new Map();
+
+  detail
+    .filter((item) => finalAbsensiIds.has(item.absensi_id))
+    .forEach((item) => {
+      const current = rekapBySiswa.get(item.siswa_id) || {
+        hadir: 0,
+        izin: 0,
+        sakit: 0,
+        alfa: 0,
+      };
+      if (current[item.status_kehadiran] !== undefined) {
+        current[item.status_kehadiran] += 1;
+      }
+      rekapBySiswa.set(item.siswa_id, current);
+
+      const createdAt = absensiById.get(item.absensi_id)?.created_at || "";
+      const latest = statusTerakhirBySiswa.get(item.siswa_id);
+      if (!latest || createdAt > latest.createdAt) {
+        statusTerakhirBySiswa.set(item.siswa_id, {
+          createdAt,
+          status: item.status_kehadiran,
+        });
+      }
+    });
 
   return (
     <main>
@@ -44,45 +81,41 @@ export default async function DaftarSiswaPage() {
 
       <section>
         <h2>Daftar Siswa</h2>
-        {siswa.length === 0 ? (
-          <p>Belum ada siswa.</p>
-        ) : (
-          <ol>
-            {siswa.map((item) => {
-              const membership = activeMembershipBySiswa.get(item.siswa_id);
-              const kelasItem = membership
-                ? kelasById.get(membership.kelas_id)
-                : null;
-              const pengajar = kelasItem
-                ? userById.get(kelasItem.pengajar_id)
-                : null;
+        <AbsensiDataSiswa
+          showFields={{
+            hadir: false,
+            sakit: false,
+            izin: false,
+            alfa: false,
+            statusTerakhir: false,
+          }}
+          data={siswa.map((item) => {
+            const membership = activeMembershipBySiswa.get(item.siswa_id);
+            const kelasItem = membership
+              ? kelasById.get(membership.kelas_id)
+              : null;
+            const rekap = rekapBySiswa.get(item.siswa_id);
+            const pengajarItem = userById.get(kelasItem?.pengajar_id);
 
-              return (
-                <li key={item.siswa_id}>
-                  {item.nis || "-"} | {item.nama} |{" "}
-                  {kelasItem ? (
-                    <Link href={`/admin/kelas/${kelasItem.kelas_id}`}>
-                      {kelasItem.nama_kelas}
-                    </Link>
-                  ) : (
-                    "-"
-                  )}{" "}
-                  |{" "}
-                  {pengajar ? (
-                    <Link href={`/admin/users/${pengajar.user_id}`}>
-                      {pengajar.name}
-                    </Link>
-                  ) : (
-                    "-"
-                  )}{" "}
-                  | <StatusBadge value={item.status} /> |{" "}
-                  <Link href={`/admin/siswa/${item.siswa_id}`}>Detail</Link> |{" "}
-                  <Link href={`/admin/siswa/${item.siswa_id}/edit`}>Edit</Link>
-                </li>
-              );
-            })}
-          </ol>
-        )}
+            return {
+              siswa_id: item.siswa_id,
+              nis: item.nis || "-",
+              kelas: kelasItem?.nama_kelas || "-",
+              kelas_id: kelasItem?.kelas_id || null,
+
+              pengajar: pengajarItem?.name || "",
+              pengajar_id: pengajarItem?.user_id || null,
+
+              nama: item.nama,
+              hadir: rekap?.hadir || 0,
+              sakit: rekap?.sakit || 0,
+              izin: rekap?.izin || 0,
+              alfa: rekap?.alfa || 0,
+              statusTerakhir:
+                statusTerakhirBySiswa.get(item.siswa_id)?.status || "",
+            };
+          })}
+        />
       </section>
     </main>
   );

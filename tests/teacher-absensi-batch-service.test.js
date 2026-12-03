@@ -155,10 +155,10 @@ describe('teacher-absensi-batch-service', () => {
     expect(payload.auditEntries.map((item) => item.range)).toEqual([
       'audit_log!A2:J2', 'audit_log!A3:J3', 'audit_log!A4:J4',
     ]);
-    expect(payload.dataRanges[0].values[1]).toBe(KELAS);
-    expect(payload.dataRanges[0].values[8]).toBe(USER);
-    expect(payload.dataRanges[1].values[1]).toBe(ABSENSI);
-    expect(payload.dataRanges[1].values[2]).toBe('SIS-0001');
+    expect(payload.dataRanges[0].values[0][1]).toBe(KELAS);
+    expect(payload.dataRanges[0].values[0][8]).toBe(USER);
+    expect(payload.dataRanges[1].values[0][1]).toBe(ABSENSI);
+    expect(payload.dataRanges[1].values[0][2]).toBe('SIS-0001');
     expect(result.data.auditIds).toEqual({
       [KEY_ABSENSI]: 'AUD-0001',
       [KEY_DETAIL_1]: 'AUD-0002',
@@ -225,7 +225,7 @@ describe('teacher-absensi-batch-service', () => {
 
     expect(result.status).toBe('ok');
     expect(getKelasForPengajar).toHaveBeenCalledWith(USER, KELAS, { requireActive: true });
-    expect(commitAttendanceBatch.mock.calls[0][0].dataRanges[1].values[5]).toBe(USER);
+    expect(commitAttendanceBatch.mock.calls[0][0].dataRanges[1].values[0][5]).toBe(USER);
   });
 
   it('reports no-change as ok without already_applied evidence', async () => {

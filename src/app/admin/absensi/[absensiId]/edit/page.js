@@ -4,13 +4,20 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 
 import { auth } from "@/auth";
-import { getAbsensiById, updateAbsensi } from "@/repositories/absensi-repository";
-import { listAbsensiDetailByAbsensiId, updateAbsensiDetail } from "@/repositories/absensi-detail-repository";
+import {
+  getAbsensiById,
+  updateAbsensi,
+} from "@/repositories/absensi-repository";
+import {
+  listAbsensiDetailByAbsensiId,
+  updateAbsensiDetail,
+} from "@/repositories/absensi-detail-repository";
 import { getKelasById } from "@/repositories/kelas-repository";
 import { getSiswaById } from "@/repositories/siswa-repository";
 import { KEHADIRAN_STATUSES } from "@/lib/domain-constants";
 import { recordAuditUpdate } from "@/repositories/audit-log-repository";
 import FormatDate from "@/components/ui/format-date";
+import FormIsiAbsensiSiswa from "@/components/ui/form-isi-absensi-siswa";
 
 export const instant = false;
 
@@ -58,7 +65,9 @@ export default async function EditAbsensiPage({ params }) {
 
     for (const item of detail) {
       await updateAbsensiDetail(item.absensi_detail_id, {
-        status_kehadiran: formData.get(`status_${item.absensi_detail_id}`) || item.status_kehadiran,
+        status_kehadiran:
+          formData.get(`status_${item.absensi_detail_id}`) ||
+          item.status_kehadiran,
         catatan: formData.get(`catatan_${item.absensi_detail_id}`) || "",
         updated_by: session?.user?.id || "",
       });
@@ -81,55 +90,40 @@ export default async function EditAbsensiPage({ params }) {
       <header>
         <h1>Edit Absensi</h1>
         <p>
-          <Link href="/admin">Dashboard</Link> / <Link href="/admin/absensi">Manajemen Absensi</Link> / Edit Absensi
+          <Link href="/admin">Dashboard</Link> /{" "}
+          <Link href="/admin/absensi">Manajemen Absensi</Link> / Edit Absensi
         </p>
       </header>
 
-      <form action={simpanAbsensi}>
-        <section>
-          <h2>Absensi Kelas: {kelas?.nama_kelas || absensi.kelas_id}</h2>
-          <p>
-            Tanggal Absensi: <FormatDate tanggal={absensi.tanggal} />
-          </p>
-          <p>
-            Waktu: {absensi.jam_mulai} - {absensi.jam_selesai}
-          </p>
-
-          <p>
-            <label htmlFor="topik">Topik</label>
-            <br />
-            <input id="topik" name="topik" type="text" defaultValue={absensi.topik} />
-          </p>
-        </section>
-
-        <section>
-          <h2>Kehadiran Siswa</h2>
-          {siswaList.length === 0 ? (
-            <p>Belum ada data kehadiran siswa.</p>
-          ) : (
-            <ol>
-              {siswaList.map(({ detail: item, siswa }) => (
-                <li key={item.absensi_detail_id}>
-                  {siswa?.nis || "-"} | {siswa?.nama || item.siswa_id} | <label htmlFor={`status_${item.absensi_detail_id}`}>Status</label>{" "}
-                  <select id={`status_${item.absensi_detail_id}`} name={`status_${item.absensi_detail_id}`} defaultValue={item.status_kehadiran}>
-                    {KEHADIRAN_STATUSES.map((status) => (
-                      <option key={status} value={status}>
-                        {status}
-                      </option>
-                    ))}
-                  </select>{" "}
-                  <label htmlFor={`catatan_${item.absensi_detail_id}`}>Catatan</label>{" "}
-                  <input id={`catatan_${item.absensi_detail_id}`} name={`catatan_${item.absensi_detail_id}`} type="text" defaultValue={item.catatan} />
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
+      <section>
+        <h2>Absensi Kelas: {kelas?.nama_kelas || absensi.kelas_id}</h2>
+        <p>
+          Tanggal Absensi: <FormatDate tanggal={absensi.tanggal} />
+        </p>
+        <p>
+          Waktu: {absensi.jam_mulai} - {absensi.jam_selesai}
+        </p>
 
         <p>
-          <button type="submit">Simpan Perubahan</button>
+          <label htmlFor="topik">Topik</label>
+          <br />
+          <input
+            id="topik"
+            name="topik"
+            type="text"
+            defaultValue={absensi.topik}
+          />
         </p>
-      </form>
+      </section>
+
+      <section>
+        <h2>Kehadiran Siswa</h2>
+        <FormIsiAbsensiSiswa
+          data={siswaList}
+          action={simpanAbsensi}
+          topik={absensi.topik}
+        />
+      </section>
     </main>
   );
 }

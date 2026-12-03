@@ -14,9 +14,18 @@ import {
 } from "@/repositories/kelas-siswa-repository";
 import { listSiswa } from "@/repositories/siswa-repository";
 import { listJadwal } from "@/repositories/jadwal-repository";
-import { KEHADIRAN_STATUSES } from "@/lib/domain-constants";
+import { todayDate } from "@/lib/date-time";
 import { recordAuditCreate } from "@/repositories/audit-log-repository";
 import ClassCapacityLabel from "@/components/ui/class-capacity-label";
+
+const STATUS_OPTIONS = ["hadir", "sakit", "izin", "alfa"];
+
+const STATUS_LABELS = {
+  hadir: "Hadir",
+  sakit: "Sakit",
+  izin: "Izin",
+  alfa: "Alfa",
+};
 
 export const instant = false;
 
@@ -74,6 +83,12 @@ export default async function TambahAbsensiPage({ searchParams }) {
       .map((membership) => siswaById.get(membership.siswa_id))
       .filter(Boolean);
   }
+
+  const studentsTerurut = [...students].sort((a, b) =>
+    String(a.nama || "").localeCompare(String(b.nama || ""), "id", {
+      sensitivity: "base",
+    }),
+  );
 
   async function simpanAbsensi(formData) {
     "use server";
@@ -160,7 +175,13 @@ export default async function TambahAbsensiPage({ searchParams }) {
             <p>
               <label htmlFor="tanggal">Tanggal (wajib)</label>
               <br />
-              <input id="tanggal" name="tanggal" type="date" required />
+              <input
+                id="tanggal"
+                name="tanggal"
+                type="date"
+                defaultValue={todayDate()}
+                required
+              />
             </p>
             <p>
               <label htmlFor="jam_mulai">Jam Mulai</label>
@@ -186,30 +207,31 @@ export default async function TambahAbsensiPage({ searchParams }) {
 
           <section>
             <h2>Kehadiran Siswa</h2>
-            {students.length === 0 ? (
+            {studentsTerurut.length === 0 ? (
               <p>Belum ada siswa aktif di kelas ini.</p>
             ) : (
               <ol>
-                {students.map((student) => (
+                {studentsTerurut.map((student) => (
                   <li key={student.siswa_id}>
-                    {student.nis || "-"} | {student.nama} |{" "}
-                    <label htmlFor={`status_${student.siswa_id}`}>Status</label>{" "}
-                    <select
-                      id={`status_${student.siswa_id}`}
-                      name={`status_${student.siswa_id}`}
-                      defaultValue="hadir"
-                    >
-                      {KEHADIRAN_STATUSES.map((status) => (
-                        <option key={status} value={status}>
-                          {status}
-                        </option>
-                      ))}
-                    </select>{" "}
-                    <label htmlFor={`catatan_${student.siswa_id}`}>Catatan</label>{" "}
+                    <p>
+                      {student.nama || student.siswa_id} |{" "}
+                      {student.nis || "-"}
+                    </p>
+                    {STATUS_OPTIONS.map((status) => (
+                      <label key={status}>
+                        <input
+                          type="radio"
+                          name={`status_${student.siswa_id}`}
+                          value={status}
+                          defaultChecked={status === "hadir"}
+                        />{" "}
+                        {STATUS_LABELS[status]}{" "}
+                      </label>
+                    ))}
                     <input
-                      id={`catatan_${student.siswa_id}`}
-                      name={`catatan_${student.siswa_id}`}
                       type="text"
+                      name={`catatan_${student.siswa_id}`}
+                      placeholder="Catatan (opsional)"
                     />
                   </li>
                 ))}

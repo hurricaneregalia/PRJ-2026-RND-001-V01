@@ -12,12 +12,19 @@ export default function AdminDataTable({ columns = [], rows = [], emptyMessage =
 
         return (
           <li key={key}>
-            {columns.map((column) => (
-              <p key={column.key}>
-                {column.header}: {column.render ? column.render(row, index) : row?.[column.key]}
-              </p>
+            {columns.map((column, columnIndex) => (
+              <span key={column.key}>
+                {columnIndex > 0 ? " | " : null}
+                {column.header ? `${column.header}: ` : null}
+                {column.render ? column.render(row, index) : row?.[column.key]}
+              </span>
             ))}
-            {actions ? <p>{actions(row, index)}</p> : null}
+            {actions ? (
+              <span>
+                {" | "}
+                {actions(row, index)}
+              </span>
+            ) : null}
           </li>
         );
       })}

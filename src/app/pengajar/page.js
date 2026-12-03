@@ -6,6 +6,10 @@ import { connection } from "next/server";
 import { auth } from "@/auth";
 
 import AvatarImage from "@/components/ui/avatar-image";
+import ClassCapacityLabel from "@/components/ui/class-capacity-label";
+import StatusBadge from "@/components/ui/status-badge";
+import TeacherCapacityLabel from "@/components/ui/teacher-capacity-label";
+import { formatJenisKelamin } from "@/lib/domain-labels";
 import { todayDate } from "@/lib/date-time";
 import { buildTeacherDashboardData } from "@/lib/teacher-dashboard-recap";
 import { listAbsensi } from "@/repositories/absensi-repository";
@@ -50,7 +54,10 @@ function formatJadwal(items) {
   }
 
   return items
-    .map((item) => `${item.hari || "-"} ${item.jam_mulai || "-"}–${item.jam_selesai || "-"}`)
+    .map(
+      (item) =>
+        `${item.hari || "-"} ${item.jam_mulai || "-"}–${item.jam_selesai || "-"}`,
+    )
     .join(", ");
 }
 
@@ -80,18 +87,56 @@ export default async function DashboardPengajarPage() {
     listAbsensiDetail(),
   ]);
 
-  const activeKelas = activeKelasResult.status === "ok" ? activeKelasResult.data : [];
-  const allOwnedKelas = allOwnedKelasResult.status === "ok" ? allOwnedKelasResult.data : [];
-  const ownedKelasIds = ownedKelasIdsResult.status === "ok" ? ownedKelasIdsResult.data : [];
-  const { activeCountByKelas, jadwalByKelas, recapSiswa } = buildTeacherDashboardData({
-    activeKelas,
-    allOwnedKelas,
-    ownedKelasIds,
-    memberships,
-    siswa,
-    jadwal,
-    absensi,
-    detail,
+  const activeKelas =
+    activeKelasResult.status === "ok" ? activeKelasResult.data : [];
+  const allOwnedKelas =
+    allOwnedKelasResult.status === "ok" ? allOwnedKelasResult.data : [];
+  const ownedKelasIds =
+    ownedKelasIdsResult.status === "ok" ? ownedKelasIdsResult.data : [];
+  const { activeCountByKelas, jadwalByKelas, recapSiswa } =
+    buildTeacherDashboardData({
+      activeKelas,
+      allOwnedKelas,
+      ownedKelasIds,
+      memberships,
+      siswa,
+      jadwal,
+      absensi,
+      detail,
+    });
+
+  const kelasIds = new Set(activeKelas.map((item) => item.kelas_id));
+  const membershipsForTeacher = memberships.filter(
+    (item) =>
+      kelasIds.has(item.kelas_id) && item.status_keanggotaan === "aktif",
+  );
+  const siswaById = new Map(siswa.map((item) => [item.siswa_id, item]));
+  const membershipsByKelas = new Map();
+  for (const item of membershipsForTeacher) {
+    const list = membershipsByKelas.get(item.kelas_id) || [];
+    list.push(item);
+    membershipsByKelas.set(item.kelas_id, list);
+  }
+  const finalAbsensiIds = new Set(
+    absensi
+      .filter((item) => item.status_absensi === "final")
+      .map((item) => item.absensi_id),
+  );
+  const rekapBySiswa = new Map();
+  detail.forEach((item) => {
+    if (!finalAbsensiIds.has(item.absensi_id)) {
+      return;
+    }
+    const rekap = rekapBySiswa.get(item.siswa_id) || {
+      hadir: 0,
+      izin: 0,
+      sakit: 0,
+      alfa: 0,
+    };
+    if (rekap[item.status_kehadiran] !== undefined) {
+      rekap[item.status_kehadiran] += 1;
+    }
+    rekapBySiswa.set(item.siswa_id, rekap);
   });
 
   return (
@@ -100,41 +145,134 @@ export default async function DashboardPengajarPage() {
         <h1>Dashboard Pengajar</h1>
         <p>Selamat datang, {userRecord?.name || user.id}</p>
         <p>Hari ini: {todayDate()}</p>
-        <AvatarImage src={userRecord?.photo_url} alt={userRecord?.name || user.id} />
+        <AvatarImage
+          src={userRecord?.photo_url}
+          alt={userRecord?.name || user.id}
+        />
         <p>{userRecord?.name || user.id}</p>
       </header>
 
       <section>
-        <h2>Kelas</h2>
+        <h2>Profil Pengajar</h2>
         <ul>
-          <li>No | Kelas | Pelajaran | Waktu | Siswa | Aksi</li>
-          {activeKelas.length === 0 ? (
-            <li>Belum ada kelas aktif.</li>
-          ) : (
-            activeKelas.map((item, index) => (
-              <li key={item.kelas_id}>
-                {index + 1} | {item.nama_kelas} | - | {formatJadwal(jadwalByKelas.get(item.kelas_id))} |{" "}
-                {activeCountByKelas.get(item.kelas_id) || 0} | <Link href={`/pengajar/kelas/${item.kelas_id}`}>Lihat Kelas</Link>
-              </li>
-            ))
-          )}
+          <li>ID: {userRecord?.user_id || user.id}</li>
+          <li>Email: {userRecord?.email || "-"}</li>
+          <li>
+            Jenis Kelamin: {formatJenisKelamin(userRecord?.jenis_kelamin)}
+          </li>
+          <li>Jenis Akun: {userRecord?.role || user.role}</li>
+          <li>
+            Status Akun: <StatusBadge value={userRecord?.account_status} />
+          </li>
+          <li>Nomor WhatsApp: {userRecord?.no_hp || "-"}</li>
+          <li>Limit Kelas: {userRecord?.limit_kelas ?? 0}</li>
+          <li>Kelas Aktif: {activeKelas.length}</li>
+          <li>
+            Sisa Kuota Kelas:{" "}
+            {(userRecord?.limit_kelas ?? 0) - activeKelas.length}
+          </li>
+          <li>
+            Status Kelas:{" "}
+            <TeacherCapacityLabel
+              terisi={activeKelas.length}
+              limit={userRecord?.limit_kelas ?? 0}
+            />
+          </li>
         </ul>
+        <p>
+          <Link href="/pengajar/profil/edit">Edit</Link>
+        </p>
       </section>
 
       <section>
-        <h2>Siswa</h2>
-        <ul>
-          <li>No | Nama | Kelas | Hadir | Izin | Sakit | Alpa </li>
-          {recapSiswa.length === 0 ? (
-            <li>Belum ada rekap absensi.</li>
-          ) : (
-            recapSiswa.map((item, index) => (
-              <li key={item.key}>
-                {index + 1}. | {item.nama} | {item.namaKelas} | {item.counts.hadir} | {item.counts.izin} | {item.counts.sakit} | {item.counts.alfa}
-              </li>
-            ))
-          )}
-        </ul>
+        <h2>Kelas</h2>
+        {activeKelas.length === 0 ? (
+          <p>Belum ada kelas aktif.</p>
+        ) : (
+          <ol>
+            {activeKelas.map((kelas) => {
+              const siswaKelas = (membershipsByKelas.get(kelas.kelas_id) || [])
+                .map((item) => siswaById.get(item.siswa_id))
+                .filter((item) => Boolean(item) && item.status === "aktif");
+
+              const jumlahLakiLaki = siswaKelas.filter(
+                (siswaItem) => siswaItem.jenis_kelamin === "L",
+              ).length;
+              const jumlahPerempuan = siswaKelas.filter(
+                (siswaItem) => siswaItem.jenis_kelamin === "P",
+              ).length;
+              const totalHadir = siswaKelas.reduce(
+                (total, siswaItem) =>
+                  total + (rekapBySiswa.get(siswaItem.siswa_id)?.hadir || 0),
+                0,
+              );
+              const totalSakit = siswaKelas.reduce(
+                (total, siswaItem) =>
+                  total + (rekapBySiswa.get(siswaItem.siswa_id)?.sakit || 0),
+                0,
+              );
+              const totalIzin = siswaKelas.reduce(
+                (total, siswaItem) =>
+                  total + (rekapBySiswa.get(siswaItem.siswa_id)?.izin || 0),
+                0,
+              );
+              const totalAlfa = siswaKelas.reduce(
+                (total, siswaItem) =>
+                  total + (rekapBySiswa.get(siswaItem.siswa_id)?.alfa || 0),
+                0,
+              );
+
+              return (
+                <li key={kelas.kelas_id}>
+                  <Link href={`/pengajar/kelas/${kelas.kelas_id}`}>
+                    {kelas.nama_kelas}
+                  </Link>{" "}
+                  | Kapasitas Kelas ({siswaKelas.length}/{kelas.kapasitas}) |{" "}
+                  <ClassCapacityLabel
+                    terisi={siswaKelas.length}
+                    kapasitas={kelas.kapasitas}
+                  />{" "}
+                  |{" "}
+                  <Link
+                    href={`/pengajar/kelas/${kelas.kelas_id}/absensi/tambah`}
+                  >
+                    Isi Absensi
+                  </Link>
+                  <p>
+                    Hadir {totalHadir} | Sakit {totalSakit} | Izin {totalIzin} |
+                    Alfa {totalAlfa}
+                  </p>
+                  <p>
+                    Siswa {siswaKelas.length} | Laki-laki {jumlahLakiLaki} |
+                    Perempuan {jumlahPerempuan}
+                  </p>
+                  <ol>
+                    {siswaKelas.map((siswaItem) => {
+                      const rekap = rekapBySiswa.get(siswaItem.siswa_id) || {
+                        hadir: 0,
+                        izin: 0,
+                        sakit: 0,
+                        alfa: 0,
+                      };
+
+                      return (
+                        <li key={siswaItem.siswa_id}>
+                          <Link href={`/pengajar/siswa/${siswaItem.siswa_id}`}>
+                            {siswaItem.nama}
+                          </Link>{" "}
+                          | {siswaItem.nis} |{" "}
+                          {formatJenisKelamin(siswaItem.jenis_kelamin)} | Hadir{" "}
+                          {rekap.hadir} | Izin {rekap.izin} | Sakit{" "}
+                          {rekap.sakit} | Alfa {rekap.alfa}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </li>
+              );
+            })}
+          </ol>
+        )}
       </section>
 
       <nav>

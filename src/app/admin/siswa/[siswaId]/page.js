@@ -3,11 +3,14 @@ import Link from "next/link";
 import { connection } from "next/server";
 
 import StatusBadge from "@/components/ui/status-badge";
+import StatistikData from "@/components/ui/statistik-data";
+import AbsensiDataSiswa from "@/components/ui/absensi-data-siswa";
 import { getSiswaById } from "@/repositories/siswa-repository";
 import { findActiveKelasSiswaBySiswaId } from "@/repositories/kelas-siswa-repository";
 import { listAbsensi } from "@/repositories/absensi-repository";
 import { listAbsensiDetail } from "@/repositories/absensi-detail-repository";
 import { getKelasById } from "@/repositories/kelas-repository";
+import { getUserById } from "@/repositories/user-repository";
 
 export const instant = false;
 
@@ -21,6 +24,7 @@ export default async function DetailSiswaPage({ params }) {
   const siswa = await getSiswaById(siswaId);
   const membership = await findActiveKelasSiswaBySiswaId(siswaId);
   const kelas = membership ? await getKelasById(membership.kelas_id) : null;
+  const pengajar = kelas ? await getUserById(kelas.pengajar_id) : null;
   const absensi = await listAbsensi();
   const detail = await listAbsensiDetail();
   const absensiDetail = detail.filter((item) => item.siswa_id === siswaId);
@@ -59,6 +63,34 @@ export default async function DetailSiswaPage({ params }) {
       ),
     )
     .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+  const statusByAbsensiId = new Map(
+    absensiDetail.map((item) => [item.absensi_id, item]),
+  );
+  const riwayatAbsensi = [...riwayat]
+    .sort((a, b) =>
+      String(b.created_at || b.tanggal || "").localeCompare(
+        String(a.created_at || a.tanggal || ""),
+      ),
+    )
+    .map((item) => {
+      const status = statusByAbsensiId.get(item.absensi_id)?.status_kehadiran;
+
+      return {
+        absensi_id: item.absensi_id,
+        siswa_id: siswaId,
+        nama: siswa.nama,
+        nis: siswa.nis || "-",
+        kelas_id: kelas?.kelas_id,
+        kelas: kelas?.nama_kelas,
+        pengajar: pengajar?.name || "",
+        tanggal: item.created_at || item.tanggal,
+        hadir: status === "hadir" ? 1 : 0,
+        sakit: status === "sakit" ? 1 : 0,
+        izin: status === "izin" ? 1 : 0,
+        alfa: status === "alfa" ? 1 : 0,
+        statusTerakhir: status || "",
+      };
+    });
 
   return (
     <main>
@@ -71,17 +103,29 @@ export default async function DetailSiswaPage({ params }) {
       </header>
 
       <section>
-        <h2>Informasi Siswa</h2>
+        <h2>{siswa.nama}</h2>
         <ul>
           <li>NIS: {siswa.nis || "-"}</li>
-          <li>Nama lengkap: {siswa.nama}</li>
           <li>Jenis kelamin: {siswa.jenis_kelamin || "-"}</li>
           <li>Tanggal lahir: {siswa.tanggal_lahir || "-"}</li>
+          <li>
+            Kelas:{" "}
+            <Link href={`/admin/kelas/${kelas.kelas_id}`}>
+              {kelas?.nama_kelas || "-"}
+            </Link>
+          </li>
+          <li>
+            Pengajar:{" "}
+            <Link href={`/admin/users/${kelas?.pengajar_id}`}>
+              {pengajar?.name || "-"}
+            </Link>
+          </li>
+        </ul>
+        <ul>
           <li>Alamat: {siswa.alamat || "-"}</li>
           <li>Nomor HP: {siswa.no_hp || "-"}</li>
-          <li>Status: <StatusBadge value={siswa.status} /></li>
           <li>
-            Kelas yang diikuti: {kelas?.nama_kelas || "-"}
+            Status: <StatusBadge value={siswa.status} />
           </li>
         </ul>
         <p>
@@ -91,33 +135,38 @@ export default async function DetailSiswaPage({ params }) {
 
       <section>
         <h2>Rekap Kehadiran</h2>
-        <ul>
-          <li>Hadir: {rekapKehadiran.hadir}</li>
-          <li>Izin: {rekapKehadiran.izin}</li>
-          <li>Sakit: {rekapKehadiran.sakit}</li>
-          <li>Alpa: {rekapKehadiran.alfa}</li>
-        </ul>
+        <StatistikData
+          data={rekapKehadiran}
+          showFields={{
+            hadir: true,
+            sakit: true,
+            izin: true,
+            alfa: true,
+            totalSiswa: false,
+            lakiLaki: false,
+            perempuan: false,
+          }}
+        />
       </section>
 
       <section>
         <h2>Riwayat Absensi</h2>
-        {riwayat.length === 0 ? (
-          <p>Belum ada riwayat absensi.</p>
-        ) : (
-          <ol>
-            {riwayat.map((item) => {
-              const status = absensiDetail.find(
-                (detailItem) => detailItem.absensi_id === item.absensi_id,
-              )?.status_kehadiran;
-
-              return (
-                <li key={item.absensi_id}>
-                  {item.tanggal} | {status ? <StatusBadge value={status} /> : "-"}
-                </li>
-              );
-            })}
-          </ol>
-        )}
+        <AbsensiDataSiswa
+          data={riwayatAbsensi}
+          sortBy="tanggal"
+          showFields={{
+            tanggal: true,
+            nama: false,
+            nis: false,
+            kelas: false,
+            edit: true,
+            hadir: false,
+            sakit: false,
+            izin: false,
+            alfa: false,
+          }}
+          status="Status"
+        />
       </section>
     </main>
   );
