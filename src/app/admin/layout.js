@@ -66,9 +66,18 @@ export default async function AdminLayout({ children }) {
         </li>
         <li>
           <Link href="/admin/siswa">Siswa</Link>
+        </li>{" "}
+        <li>
+          <Link href="/admin/pemantauan">Pemantauan</Link>
         </li>
         <li>
           <Link href="/admin/kelas">Kelas</Link>
+        </li>
+        <li>
+          <Link href="/admin/jadwal">Jadwal</Link>
+        </li>{" "}
+        <li>
+          <Link href="/admin/sekolah">Sekolah</Link>
         </li>
         <li>
           <Link href="/admin/profil">Profil</Link>
@@ -76,7 +85,8 @@ export default async function AdminLayout({ children }) {
       </ul>
       {children}
       <footer>
-        {sekolah?.nama_sekolah || "Informasi sekolah belum tersedia."}
+        {sekolah?.nama_sekolah || "Informasi sekolah belum tersedia."} |{" "}
+        {sekolah?.alamat || "Informasi sekolah belum tersedia."}
       </footer>
     </>
   );

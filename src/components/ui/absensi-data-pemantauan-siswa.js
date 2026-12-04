@@ -27,6 +27,7 @@ const DEFAULT_FIELDS = {
   alfa: true,
   statusTerakhir: true,
   edit: true,
+  hubungiPengajar: true,
 };
 
 const STATUS_LABELS = {
@@ -211,6 +212,17 @@ export default function AbsensiDataPemantauanSiswa({
                   {hasVisibleInfo ? " | " : null}
                   <Link href={`/admin/pemantauan/${item.pemantauan_id}`}>
                     Edit
+                  </Link>
+                </>
+              )}
+
+              {fields.hubungiPengajar === true && (
+                <>
+                  {" | "}
+                  <Link
+                    href={`/admin/laporan/hubungi-pengajar/${item?.pengajar_id}?siswaId=${item?.siswa_id}&kelasId=${item?.kelas_id}`}
+                  >
+                    Hubungi Pengajar
                   </Link>
                 </>
               )}

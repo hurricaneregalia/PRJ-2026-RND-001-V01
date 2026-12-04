@@ -17,6 +17,10 @@ import ClassCapacityLabel from "@/components/ui/class-capacity-label";
 
 import { todayDate } from "@/lib/date-time";
 import TeacherCapacityLabel from "@/components/ui/teacher-capacity-label";
+import DaftarKelas from "@/components/ui/daftar-kelas";
+import DaftarPengajar from "@/components/ui/daftar-pengajar";
+import JadwalKelas from "@/components/ui/jadwal-kelas";
+import AbsensiDataPemantauanSiswa from "@/components/ui/absensi-data-pemantauan-siswa";
 
 export const instant = false;
 
@@ -133,6 +137,46 @@ export default async function AdminDashboardPage() {
       );
     });
 
+  const kelasData = kelas.map((item) => {
+    const pengajar = userById.get(item.pengajar_id);
+    const terisi = activeCountByKelas.get(item.kelas_id) || 0;
+    const kapasitas = Number(item.kapasitas) || 0;
+
+    return {
+      kelas_id: item.kelas_id,
+      nama_kelas: item.nama_kelas,
+      pengajar_id: item.pengajar_id,
+      nama_pengajar: pengajar?.name || "-",
+      kapasitas,
+      terisi,
+      sisa: kapasitas - terisi,
+      status_kelas: item.status_kelas,
+    };
+  });
+  const kelasBerjadwal = kelasData.filter((item) =>
+    jadwalByKelasId.has(item.kelas_id),
+  );
+  const kelasTanpaJadwalData = kelasData.filter(
+    (item) => !jadwalByKelasId.has(item.kelas_id),
+  );
+  const jadwalData = jadwal.map((item) => {
+    const kelasItem = kelasById.get(item.kelas_id);
+    const pengajar = kelasItem ? userById.get(kelasItem.pengajar_id) : null;
+
+    return {
+      jadwal_id: item.jadwal_id,
+      kelas_id: kelasItem?.kelas_id || null,
+      nama_kelas: kelasItem?.nama_kelas || "-",
+      hari: item.hari,
+      jam_mulai: item.jam_mulai,
+      jam_selesai: item.jam_selesai,
+      ruangan: item.ruangan || "-",
+      pengajar_id: pengajar?.user_id || null,
+      nama_pengajar: pengajar?.name || "-",
+      status_jadwal: item.status_jadwal,
+    };
+  });
+
   kelas
     .filter((item) => item.status_kelas === "aktif")
     .forEach((item) => {
@@ -141,6 +185,20 @@ export default async function AdminDashboardPage() {
         (activeCountByTeacher.get(item.pengajar_id) || 0) + 1,
       );
     });
+
+  const pengajarData = teachers.map((item) => {
+    const jumlahKelas = activeCountByTeacher.get(item.user_id) || 0;
+    const limitKelas = Number(item.limit_kelas) || 0;
+
+    return {
+      user_id: item.user_id,
+      nama_pengajar: item.name,
+      jenis_kelamin: item.jenis_kelamin,
+      limit_kelas: limitKelas,
+      jumlah_kelas: jumlahKelas,
+      sisa_kuota_kelas: Math.max(0, limitKelas - jumlahKelas),
+    };
+  });
 
   const periodStart = shiftDate(today, -30);
   const monitored = new Map();
@@ -184,25 +242,29 @@ export default async function AdminDashboardPage() {
     .filter((item) => item.jumlah_alpa >= 3)
     .sort((a, b) => b.jumlah_alpa - a.jumlah_alpa);
 
+  const pemantauanData = daftarPemantauan.map((item) => {
+    const kelasItem = item.kelas ?? kelasById.get(item.kelas_id) ?? null;
+    const pengajar = kelasItem ? userById.get(kelasItem.pengajar_id) : null;
+    const siswaItem = item.siswa ?? siswaById.get(item.siswa_id) ?? null;
+
+    return {
+      pemantauan_id: item.pemantauan_id ?? null,
+      siswa_id: item.siswa_id,
+      nama: siswaItem?.nama || item.siswa_id,
+      nis: siswaItem?.nis || "-",
+      kelas_id: item.kelas_id ?? kelasItem?.kelas_id ?? null,
+      kelas: kelasItem?.nama_kelas || "-",
+      pengajar_id: kelasItem?.pengajar_id || null,
+      pengajar: pengajar?.name || "",
+      alfa: item.jumlah_alpa,
+      jumlah_alpa: item.jumlah_alpa,
+    };
+  });
+
   return (
     <main>
       <header>
         <h1>Dashboard</h1>
-        <p>
-          <Link href="/admin/users">Manajemen Pengguna</Link>
-        </p>
-        <p>
-          <Link href="/admin/profil">Profil Saya</Link>
-        </p>
-        <p>
-          <Link href="/admin/kelas">Manajemen Kelas</Link>
-        </p>
-        <p>
-          <Link href="/admin/siswa">Manajemen Siswa</Link>
-        </p>
-        <p>
-          <Link href="/admin/pemantauan">Pemantauan Ketidakhadiran</Link>
-        </p>
       </header>
       <section>
         <h2>Grafik Absensi Siswa</h2>
@@ -222,130 +284,59 @@ export default async function AdminDashboardPage() {
         <ul>
           <li>Total Siswa: {siswa.length}</li>
           <li>Total Pengajar: {teachers.length}</li>
-          <li>Total Kelas: {totalLimitKelas}</li>
-          <li>Kelas Aktif: {kelas.length}</li>
-          <li>Kelas Belum Aktif: {totalLimitKelas - kelas.length}</li>
           <li>Tingkat Kehadiran Hari Ini: {persentaseHariIni}%</li>
+        </ul>
+        <ul>
+          <li>Total Kelas: {kelas.length}</li>
+          <li>Kelas Terjadwal: {kelas.length - kelasTanpaJadwalData.length}</li>
+          <li>
+            Kelas Belum Terjadwal:{" "}
+            {kelas.length - kelas.length + kelasTanpaJadwalData.length}
+          </li>
         </ul>
       </section>
 
       <section>
-        <h2>Daftar Kelas Aktif</h2>
-        {kelas.length === 0 ? (
-          <p>Belum ada kelas.</p>
-        ) : (
-          <ol>
-            {kelas.map((item) => {
-              const jadwal = jadwalByKelasId.has(item.kelas_id)
-                ? `${jadwalByKelasId.get(item.kelas_id).hari} ${jadwalByKelasId.get(item.kelas_id).jam_mulai}–${jadwalByKelasId.get(item.kelas_id).jam_selesai}`
-                : null;
-
-              return (
-                <li key={item.kelas_id}>
-                  <ClassCard
-                    kelas={item}
-                    href={`/admin/kelas/${item.kelas_id}`}
-                    jumlahSiswa={activeCountByKelas.get(item.kelas_id) || 0}
-                    jadwal={jadwal}
-                  />
-                </li>
-              );
-            })}
-          </ol>
-        )}
+        <h2>Kelas Terjadwal</h2>
+        <JadwalKelas data={jadwalData} />
       </section>
       {kelasTanpaJadwal.length > 0 ? (
         <section>
-          <h2>Belum Ada Jadwal</h2>
-          <AdminList
-            items={kelasTanpaJadwal}
-            emptyMessage="Belum ada kelas aktif tanpa jadwal."
-            renderItem={(item) => (
-              <>
-                <Link href={`/admin/kelas/${item.kelas_id}`}>
-                  {item.nama_kelas}
-                </Link>{" "}
-                |{" "}
-                <ClassCapacityLabel
-                  terisi={activeCountByKelas.get(item.kelas_id) || 0}
-                  kapasitas={item.kapasitas}
-                />{" "}
-                |{" "}
-                <Link href={`/admin/jadwal/tambah?kelas_id=${item.kelas_id}`}>
-                  Buat Jadwal
-                </Link>
-              </>
-            )}
-          />
+          <h2>Kelas Belum Terjadwal</h2>
+          <JadwalKelas data={kelasTanpaJadwalData} secId="jadwal-short2" />
         </section>
       ) : null}
       <section>
         <h2>Daftar Guru</h2>
-        {teachers.length === 0 ? (
-          <p>Belum ada pengajar.</p>
-        ) : (
-          <AdminList
-            items={teachers}
-            emptyMessage="Belum ada pengajar."
-            renderItem={(item) => (
-              <>
-                <LinkDetail href={`/admin/users/${item.user_id}`}>
-                  {item.name}
-                </LinkDetail>{" "}
-                |{" "}
-                <TeacherCapacityLabel
-                  terisi={activeCountByTeacher.get(item.user_id) || 0}
-                  limit={item.limit_kelas}
-                />
-              </>
-            )}
-          />
-        )}
+        <DaftarPengajar
+          data={pengajarData}
+          showFields={{
+            jenisKelamin: false,
+            limitKelas: false,
+            jumlahKelas: false,
+            statusKelas: false,
+          }}
+        />
       </section>
 
       <section>
-        <h2>Pemantauan Siswa</h2>
-        {daftarPemantauan.length === 0 ? (
-          <p>Belum ada siswa yang mencapai ambang pemantauan.</p>
-        ) : (
-          <MonitoringList
-            items={daftarPemantauan}
-            actions={(item) => (
-              <Link
-                href={`/admin/laporan/hubungi-pengajar/${item.kelas?.pengajar_id}?siswaId=${item.siswa_id}&kelasId=${item.kelas_id}`}
-              >
-                Hubungi Pengajar
-              </Link>
-            )}
-          />
-        )}
-      </section>
-
-      <section>
-        <h2>Akses Cepat</h2>
-        <ul>
-          <li>
-            <Link href="/admin/absensi"> Absensi</Link>
-          </li>
-          <li>
-            <Link href="/admin/siswa"> Siswa</Link>
-          </li>
-          <li>
-            <Link href="/admin/pengajar/"> Pengajar</Link>
-          </li>
-          <li>
-            <Link href="/admin/kelas/"> Kelas</Link>
-          </li>
-          <li>
-            <Link href="/admin/jadwal/">Jadwal</Link>
-          </li>
-          <li>
-            <Link href="/admin/laporan">Lihat Laporan Absensi</Link>
-          </li>
-          <li>
-            <Link href="/admin/sekolah">Informasi Sekolah</Link>
-          </li>
-        </ul>
+        <h2>Pemantauan</h2>
+        <AbsensiDataPemantauanSiswa
+          data={pemantauanData}
+          showFields={{
+            nama: true,
+            nis: true,
+            kelas: true,
+            pengajar: true,
+            alfa: true,
+            tanggal: false,
+            hadir: false,
+            sakit: false,
+            izin: false,
+            statusTerakhir: false,
+            edit: true,
+          }}
+        />
       </section>
     </main>
   );

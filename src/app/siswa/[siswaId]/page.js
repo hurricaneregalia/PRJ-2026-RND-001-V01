@@ -6,6 +6,7 @@ import { getKelasById } from "@/repositories/kelas-repository";
 import { findActiveKelasSiswaBySiswaId } from "@/repositories/kelas-siswa-repository";
 import { getSiswaById } from "@/repositories/siswa-repository";
 import { getUserById } from "@/repositories/user-repository";
+import FormattedDate from "@/components/ui/formatted-date";
 
 export const instant = false;
 
@@ -96,7 +97,10 @@ export default async function SiswaPublikPage({ params, searchParams }) {
         <ul>
           <li>NIS: {siswa.nis || "-"}</li>
           <li>Nama lengkap: {siswa.nama}</li>
-          <li>Jenis kelamin: {siswa.jenis_kelamin || "-"}</li>
+          <li>
+            Jenis kelamin:{" "}
+            {siswa.jenis_kelamin === "P" ? "Perempuan" : "Laki-laki"}
+          </li>
           <li>Kelas yang diikuti: {kelas?.nama_kelas || "-"}</li>
           <li>Nama Guru: {pengajar?.name || "-"}</li>
         </ul>
@@ -110,6 +114,7 @@ export default async function SiswaPublikPage({ params, searchParams }) {
           <li>Sakit: {rekapKehadiran.sakit}</li>
           <li>Alpa: {rekapKehadiran.alfa}</li>
         </ul>
+        {rekapKehadiran.alfa > 2 ? <p>Dalam Pemantauan</p> : null}
       </section>
 
       <section>
@@ -125,7 +130,7 @@ export default async function SiswaPublikPage({ params, searchParams }) {
 
               return (
                 <li key={item.absensi_id}>
-                  {item.tanggal} | {status || "-"}
+                  <FormattedDate date={item.tanggal} /> | {status || "-"}
                 </li>
               );
             })}

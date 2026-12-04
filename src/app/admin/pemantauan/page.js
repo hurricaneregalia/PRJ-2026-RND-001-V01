@@ -9,6 +9,7 @@ import { listKelasSiswa } from "@/repositories/kelas-siswa-repository";
 import { listSiswa } from "@/repositories/siswa-repository";
 import { listUsers } from "@/repositories/user-repository";
 import { listPemantauan } from "@/repositories/pemantauan-ketidakhadiran-repository";
+import { todayDate } from "@/lib/date-time";
 import MonitoringList from "@/components/ui/monitoring-list";
 import AbsensiDataPemantauanSiswa from "@/components/ui/absensi-data-pemantauan-siswa";
 
@@ -47,17 +48,24 @@ export default async function DaftarPemantauanPage() {
     pemantauanBySiswaKelas.set(`${item.siswa_id}|${item.kelas_id}`, item);
   });
 
-  const finalAbsensiIds = new Set(
+  const periodEnd = todayDate();
+  const periodStart = shiftDate(periodEnd, -29);
+  const finalAbsensiDalamPeriode = new Map(
     absensi
-      .filter((item) => item.status_absensi === "final")
-      .map((item) => item.absensi_id),
+      .filter(
+        (item) =>
+          item.status_absensi === "final" &&
+          item.tanggal >= periodStart &&
+          item.tanggal <= periodEnd,
+      )
+      .map((item) => [item.absensi_id, item]),
   );
   const alfaBySiswa = new Map();
   const countedDetail = new Set();
 
   detail.forEach((item) => {
     if (
-      !finalAbsensiIds.has(item.absensi_id) ||
+      !finalAbsensiDalamPeriode.has(item.absensi_id) ||
       item.status_kehadiran !== "alfa"
     ) {
       return;
@@ -90,21 +98,15 @@ export default async function DaftarPemantauanPage() {
         pengajar: userById.get(kelasItem?.pengajar_id)?.name || "",
         alfa: jumlahAlfa,
         pemantauan_id:
-          pemantauanBySiswaKelas.get(
-            `${siswaId}|${kelasItem?.kelas_id}`,
-          )?.pemantauan_id ?? null,
+          pemantauanBySiswaKelas.get(`${siswaId}|${kelasItem?.kelas_id}`)
+            ?.pemantauan_id ?? null,
       };
     })
     .sort((a, b) => b.alfa - a.alfa);
 
-  const periodStart = shiftDate(new Date().toISOString().slice(0, 10), -30);
   const monitored = new Map();
 
-  for (const item of absensi) {
-    if (item.tanggal < periodStart || item.status_absensi !== "final") {
-      continue;
-    }
-
+  for (const item of finalAbsensiDalamPeriode.values()) {
     const kelasItem = kelasById.get(item.kelas_id);
     if (!kelasItem) {
       continue;
@@ -139,45 +141,24 @@ export default async function DaftarPemantauanPage() {
       siswa: siswaById.get(item.siswa_id),
       kelas: kelasById.get(item.kelas_id),
     }))
-    .filter((item) => item.jumlah_alpa >= 3)
+    .filter((item) => item.jumlah_alpa > 2)
     .sort((a, b) => b.jumlah_alpa - a.jumlah_alpa);
 
   return (
     <main>
       <header>
-        <h1>Pemantauan Ketidakhadiran</h1>
+        <h1>Pemantauan</h1>
         <p>
           <Link href="/admin">Dashboard</Link> /{" "}
           <Link href="/admin/pemantauan">Pemantauan Ketidakhadiran</Link>
         </p>
         <p>
           Menampilkan siswa dengan jumlah alfa pada 30 hari terakhir, ambang
-          minimal 3.
+          lebih dari 2.
         </p>
       </header>
 
       <section>
-        <h2>Daftar Pemantauan</h2>
-
-        {daftar.length === 0 ? (
-          <p>Belum ada siswa yang mencapai ambang pemantauan.</p>
-        ) : (
-          <MonitoringList
-            items={daftar}
-            actions={(item) => {
-              const pemantauanId = item.pemantauan_id;
-
-              return pemantauanId ? (
-                <Link href={`/admin/pemantauan/${pemantauanId}`}>Detail</Link>
-              ) : (
-                <span>Data sementara</span>
-              );
-            }}
-          />
-        )}
-      </section>
-      <section>
-        <h2>Siswa dengan Alfa Lebih dari 2</h2>
         <AbsensiDataPemantauanSiswa
           data={siswaAlfaTinggi}
           sortBy="alfa"

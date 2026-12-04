@@ -11,6 +11,7 @@ import { listAbsensi } from "@/repositories/absensi-repository";
 import { listAbsensiDetail } from "@/repositories/absensi-detail-repository";
 import { getKelasById } from "@/repositories/kelas-repository";
 import { getUserById } from "@/repositories/user-repository";
+import FormattedDate from "@/components/ui/formatted-date";
 
 export const instant = false;
 
@@ -106,8 +107,18 @@ export default async function DetailSiswaPage({ params }) {
         <h2>{siswa.nama}</h2>
         <ul>
           <li>NIS: {siswa.nis || "-"}</li>
-          <li>Jenis kelamin: {siswa.jenis_kelamin || "-"}</li>
-          <li>Tanggal lahir: {siswa.tanggal_lahir || "-"}</li>
+          <li>
+            Jenis kelamin:{" "}
+            {siswa.jenis_kelamin === "P" ? "Perempuan" : "Laki-laki"}
+          </li>
+          <li>
+            Tanggal lahir: <FormattedDate date={siswa.tanggal_lahir} />
+          </li>
+
+          <li>Alamat: {siswa.alamat || "-"}</li>
+          <li>Nomor HP: {siswa.no_hp || "-"}</li>
+        </ul>
+        <ul>
           <li>
             Kelas:{" "}
             <Link href={`/admin/kelas/${kelas.kelas_id}`}>
@@ -120,10 +131,6 @@ export default async function DetailSiswaPage({ params }) {
               {pengajar?.name || "-"}
             </Link>
           </li>
-        </ul>
-        <ul>
-          <li>Alamat: {siswa.alamat || "-"}</li>
-          <li>Nomor HP: {siswa.no_hp || "-"}</li>
           <li>
             Status: <StatusBadge value={siswa.status} />
           </li>
@@ -147,6 +154,7 @@ export default async function DetailSiswaPage({ params }) {
             perempuan: false,
           }}
         />
+        {rekapKehadiran.alfa > 2 ? "Dalam Pemantauan" : null}
       </section>
 
       <section>

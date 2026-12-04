@@ -2,7 +2,6 @@ import Link from "next/link";
 
 import { connection } from "next/server";
 
-import StatusBadge from "@/components/ui/status-badge";
 import { listSiswa } from "@/repositories/siswa-repository";
 import { listKelasSiswa } from "@/repositories/kelas-siswa-repository";
 import { listKelas } from "@/repositories/kelas-repository";
@@ -10,6 +9,7 @@ import { listUsers } from "@/repositories/user-repository";
 import { listAbsensi } from "@/repositories/absensi-repository";
 import { listAbsensiDetail } from "@/repositories/absensi-detail-repository";
 import AbsensiDataSiswa from "@/components/ui/absensi-data-siswa";
+import StatistikData from "@/components/ui/statistik-data";
 
 export const instant = false;
 
@@ -40,6 +40,7 @@ export default async function DaftarSiswaPage() {
   const absensiById = new Map(absensi.map((item) => [item.absensi_id, item]));
   const rekapBySiswa = new Map();
   const statusTerakhirBySiswa = new Map();
+  const counts = { hadir: 0, izin: 0, sakit: 0, alfa: 0 };
 
   detail
     .filter((item) => finalAbsensiIds.has(item.absensi_id))
@@ -52,6 +53,7 @@ export default async function DaftarSiswaPage() {
       };
       if (current[item.status_kehadiran] !== undefined) {
         current[item.status_kehadiran] += 1;
+        counts[item.status_kehadiran] += 1;
       }
       rekapBySiswa.set(item.siswa_id, current);
 
@@ -64,6 +66,13 @@ export default async function DaftarSiswaPage() {
         });
       }
     });
+
+  const jumlahLakiLaki = siswa.filter(
+    (item) => item.jenis_kelamin === "L",
+  ).length;
+  const jumlahPerempuan = siswa.filter(
+    (item) => item.jenis_kelamin === "P",
+  ).length;
 
   return (
     <main>
@@ -78,6 +87,20 @@ export default async function DaftarSiswaPage() {
           <Link href="/admin/siswa/tambah">+ Tambah Siswa</Link>
         </p>
       </header>
+      <section>
+        <h2>Statistik</h2>
+        <StatistikData
+          data={{
+            hadir: counts.hadir,
+            sakit: counts.sakit,
+            izin: counts.izin,
+            alfa: counts.alfa,
+            totalSiswa: siswa.length,
+            lakiLaki: jumlahLakiLaki,
+            perempuan: jumlahPerempuan,
+          }}
+        />
+      </section>
 
       <section>
         <h2>Daftar Siswa</h2>

@@ -14,8 +14,14 @@ import { listAbsensi } from "@/repositories/absensi-repository";
 import { listAbsensiDetail } from "@/repositories/absensi-detail-repository";
 import { recordAuditCreate } from "@/repositories/audit-log-repository";
 import { getKelasById } from "@/repositories/kelas-repository";
-import { createPemantauan, findActivePemantauan } from "@/repositories/pemantauan-ketidakhadiran-repository";
-import { createRiwayatKontak, listRiwayatKontakByPemantauanId } from "@/repositories/riwayat-kontak-repository";
+import {
+  createPemantauan,
+  findActivePemantauan,
+} from "@/repositories/pemantauan-ketidakhadiran-repository";
+import {
+  createRiwayatKontak,
+  listRiwayatKontakByPemantauanId,
+} from "@/repositories/riwayat-kontak-repository";
 import { getSiswaById } from "@/repositories/siswa-repository";
 import { getUserById } from "@/repositories/user-repository";
 
@@ -30,7 +36,13 @@ function shiftDate(dateText, days) {
   date.setDate(date.getDate() + days);
   const pad = (value) => String(value).padStart(2, "0");
 
-  return [date.getFullYear(), "-", pad(date.getMonth() + 1), "-", pad(date.getDate())].join("");
+  return [
+    date.getFullYear(),
+    "-",
+    pad(date.getMonth() + 1),
+    "-",
+    pad(date.getDate()),
+  ].join("");
 }
 
 function normalizeWhatsAppNumber(value) {
@@ -55,10 +67,25 @@ function normalizeWhatsAppNumber(value) {
   return "";
 }
 
-function buildCaseData({ absensi, detail, kelasId, siswaId, periodStart, periodEnd }) {
-  const sesi = absensi.filter((item) => item.kelas_id === kelasId && item.status_absensi === "final" && item.tanggal >= periodStart && item.tanggal <= periodEnd);
+function buildCaseData({
+  absensi,
+  detail,
+  kelasId,
+  siswaId,
+  periodStart,
+  periodEnd,
+}) {
+  const sesi = absensi.filter(
+    (item) =>
+      item.kelas_id === kelasId &&
+      item.status_absensi === "final" &&
+      item.tanggal >= periodStart &&
+      item.tanggal <= periodEnd,
+  );
   const sesiById = new Map(sesi.map((item) => [item.absensi_id, item]));
-  const detailSiswa = detail.filter((item) => sesiById.has(item.absensi_id) && item.siswa_id === siswaId);
+  const detailSiswa = detail.filter(
+    (item) => sesiById.has(item.absensi_id) && item.siswa_id === siswaId,
+  );
   const rekap = { hadir: 0, izin: 0, sakit: 0, alfa: 0 };
   let terakhirAlfa = "";
 
@@ -84,8 +111,17 @@ function buildCaseData({ absensi, detail, kelasId, siswaId, periodStart, periodE
   };
 }
 
-function buildMessage({ pengajarName, pengajarJenisKelamin, siswa, kelas, data, periodStart, periodEnd }) {
+function buildMessage({
+  pengajarName,
+  pengajarJenisKelamin,
+  siswa,
+  kelas,
+  data,
+  periodStart,
+  periodEnd,
+}) {
   const sapaan = pengajarJenisKelamin === "P" ? "Ibu" : "Bapak";
+  const siswaPageUrl = `http://localhost:3000/siswa/${encodeURIComponent(siswa.siswa_id)}?periode=30`;
 
   return [
     `Halo ${sapaan} ${pengajarName},`,
@@ -96,6 +132,9 @@ function buildMessage({ pengajarName, pengajarJenisKelamin, siswa, kelas, data, 
     `Mohon bantuan ${sapaan} untuk memperhatikan kondisi siswa tersebut dan melakukan tindak lanjut agar kehadirannya dalam pembelajaran dapat lebih baik.`,
     "",
     "Terima kasih atas perhatian dan kerja samanya.",
+    "",
+    "Detail pemantauan siswa:",
+    siswaPageUrl,
   ].join("\n");
 }
 
@@ -115,7 +154,8 @@ export default async function HubungiPengajarPage({ params, searchParams }) {
   const pengajarRef = parseRecordId(pengajarId);
   const siswaRef = parseRecordId(siswaId);
   const kelasRef = parseRecordId(kelasId);
-  const pengajar = pengajarRef?.prefix === "USR" ? await getUserById(pengajarId) : null;
+  const pengajar =
+    pengajarRef?.prefix === "USR" ? await getUserById(pengajarId) : null;
 
   if (!pengajar || pengajar.role !== "Pengajar") {
     return (
@@ -141,7 +181,10 @@ export default async function HubungiPengajarPage({ params, searchParams }) {
     );
   }
 
-  const [kelas, siswa] = await Promise.all([getKelasById(kelasId), getSiswaById(siswaId)]);
+  const [kelas, siswa] = await Promise.all([
+    getKelasById(kelasId),
+    getSiswaById(siswaId),
+  ]);
 
   if (!kelas || kelas.pengajar_id !== pengajar.user_id) {
     return (
@@ -169,7 +212,11 @@ export default async function HubungiPengajarPage({ params, searchParams }) {
 
   const periodEnd = todayDate();
   const periodStart = shiftDate(periodEnd, -30);
-  const [absensi, detail, pemantauan] = await Promise.all([listAbsensi(), listAbsensiDetail(), findActivePemantauan(siswa.siswa_id, kelas.kelas_id)]);
+  const [absensi, detail, pemantauan] = await Promise.all([
+    listAbsensi(),
+    listAbsensiDetail(),
+    findActivePemantauan(siswa.siswa_id, kelas.kelas_id),
+  ]);
   const data = buildCaseData({
     absensi,
     detail,
@@ -178,8 +225,12 @@ export default async function HubungiPengajarPage({ params, searchParams }) {
     periodStart,
     periodEnd,
   });
-  const riwayat = pemantauan ? await listRiwayatKontakByPemantauanId(pemantauan.pemantauan_id) : [];
-  const riwayatTerurut = [...riwayat].sort((left, right) => String(right.tanggal_kontak).localeCompare(String(left.tanggal_kontak)));
+  const riwayat = pemantauan
+    ? await listRiwayatKontakByPemantauanId(pemantauan.pemantauan_id)
+    : [];
+  const riwayatTerurut = [...riwayat].sort((left, right) =>
+    String(right.tanggal_kontak).localeCompare(String(left.tanggal_kontak)),
+  );
   const nomorWhatsApp = normalizeWhatsAppNumber(pengajar.no_hp);
   const pesan = buildMessage({
     pengajarName: pengajar.name,
@@ -190,7 +241,9 @@ export default async function HubungiPengajarPage({ params, searchParams }) {
     periodStart,
     periodEnd,
   });
-  const waUrl = nomorWhatsApp ? `https://wa.me/${nomorWhatsApp}?text=${encodeURIComponent(pesan)}` : "";
+  const waUrl = nomorWhatsApp
+    ? `https://wa.me/${nomorWhatsApp}?text=${encodeURIComponent(pesan)}`
+    : "";
   const halamanKasus = `/admin/laporan/hubungi-pengajar/${pengajar.user_id}?siswaId=${encodeURIComponent(siswa.siswa_id)}&kelasId=${encodeURIComponent(kelas.kelas_id)}`;
 
   async function tandaiSudahDihubungi() {
@@ -203,15 +256,28 @@ export default async function HubungiPengajarPage({ params, searchParams }) {
       redirect(`${halamanKasus}&status=gagal`);
     }
 
-    const [currentPengajar, currentKelas, currentSiswa] = await Promise.all([getUserById(pengajar.user_id), getKelasById(kelas.kelas_id), getSiswaById(siswa.siswa_id)]);
+    const [currentPengajar, currentKelas, currentSiswa] = await Promise.all([
+      getUserById(pengajar.user_id),
+      getKelasById(kelas.kelas_id),
+      getSiswaById(siswa.siswa_id),
+    ]);
 
-    if (!currentPengajar || currentPengajar.role !== "Pengajar" || !currentKelas || currentKelas.pengajar_id !== currentPengajar.user_id || !currentSiswa) {
+    if (
+      !currentPengajar ||
+      currentPengajar.role !== "Pengajar" ||
+      !currentKelas ||
+      currentKelas.pengajar_id !== currentPengajar.user_id ||
+      !currentSiswa
+    ) {
       redirect(`${halamanKasus}&status=gagal`);
     }
 
     const actionPeriodEnd = todayDate();
     const actionPeriodStart = shiftDate(actionPeriodEnd, -30);
-    const [currentAbsensi, currentDetail] = await Promise.all([listAbsensi(), listAbsensiDetail()]);
+    const [currentAbsensi, currentDetail] = await Promise.all([
+      listAbsensi(),
+      listAbsensiDetail(),
+    ]);
     const currentData = buildCaseData({
       absensi: currentAbsensi,
       detail: currentDetail,
@@ -226,7 +292,10 @@ export default async function HubungiPengajarPage({ params, searchParams }) {
       redirect(`${halamanKasus}&status=gagal`);
     }
 
-    let currentPemantauan = await findActivePemantauan(currentSiswa.siswa_id, currentKelas.kelas_id);
+    let currentPemantauan = await findActivePemantauan(
+      currentSiswa.siswa_id,
+      currentKelas.kelas_id,
+    );
 
     if (!currentPemantauan) {
       try {
@@ -246,11 +315,17 @@ export default async function HubungiPengajarPage({ params, searchParams }) {
           note: "Pembuatan pemantauan dari halaman hubungi pengajar",
         });
       } catch (error) {
-        if (error?.code !== "CONFLICT" && error?.code !== "DATA_INTEGRITY_ERROR") {
+        if (
+          error?.code !== "CONFLICT" &&
+          error?.code !== "DATA_INTEGRITY_ERROR"
+        ) {
           throw error;
         }
 
-        currentPemantauan = await findActivePemantauan(currentSiswa.siswa_id, currentKelas.kelas_id);
+        currentPemantauan = await findActivePemantauan(
+          currentSiswa.siswa_id,
+          currentKelas.kelas_id,
+        );
       }
     }
 
@@ -258,9 +333,15 @@ export default async function HubungiPengajarPage({ params, searchParams }) {
       redirect(`${halamanKasus}&status=gagal`);
     }
 
-    const currentRiwayat = await listRiwayatKontakByPemantauanId(currentPemantauan.pemantauan_id);
+    const currentRiwayat = await listRiwayatKontakByPemantauanId(
+      currentPemantauan.pemantauan_id,
+    );
     const sudahDihubungi = currentRiwayat.some(
-      (item) => item.siswa_id === currentSiswa.siswa_id && item.kelas_id === currentKelas.kelas_id && item.tanggal_kontak === todayDate() && item.dikirim_oleh === actionUserId,
+      (item) =>
+        item.siswa_id === currentSiswa.siswa_id &&
+        item.kelas_id === currentKelas.kelas_id &&
+        item.tanggal_kontak === todayDate() &&
+        item.dikirim_oleh === actionUserId,
     );
 
     if (sudahDihubungi) {
@@ -304,19 +385,29 @@ export default async function HubungiPengajarPage({ params, searchParams }) {
 
     redirect(`${halamanKasus}&status=tersimpan`);
   }
-  const jenisKelaminFX = siswa.jenis_kelamin === "P" ? "Perempuan" : "Laki-laki";
+  const jenisKelaminFX =
+    siswa.jenis_kelamin === "P" ? "Perempuan" : "Laki-laki";
   return (
     <main>
       <header>
         <h1>Hubungi Pengajar</h1>
         <p>
-          <Link href="/admin">Dashboard</Link> / <Link href="/admin/laporan">Laporan</Link> / <Link href="/admin/pemantauan">Pemantauan</Link> / Hubungi Pengajar
+          <Link href="/admin">Dashboard</Link> /{" "}
+          <Link href="/admin/laporan">Laporan</Link> /{" "}
+          <Link href="/admin/pemantauan">Pemantauan</Link> / Hubungi Pengajar
         </p>
       </header>
 
       {status === "tersimpan" ? <p>Riwayat kontak berhasil dicatat.</p> : null}
-      {status === "sudah" ? <p>Kontak untuk kasus ini sudah dicatat hari ini.</p> : null}
-      {status === "gagal" ? <p>Riwayat kontak gagal dicatat. Periksa data dan nomor WhatsApp pengajar.</p> : null}
+      {status === "sudah" ? (
+        <p>Kontak untuk kasus ini sudah dicatat hari ini.</p>
+      ) : null}
+      {status === "gagal" ? (
+        <p>
+          Riwayat kontak gagal dicatat. Periksa data dan nomor WhatsApp
+          pengajar.
+        </p>
+      ) : null}
 
       <section>
         <h2>Informasi Penerima Pesan</h2>
@@ -327,25 +418,26 @@ export default async function HubungiPengajarPage({ params, searchParams }) {
 
       <section>
         <h2>Informasi Siswa</h2>
-        <ul>
-          <li>Nama Siswa: {siswa.nama}</li>
-          <li>NIS: {siswa.nis || "-"}</li>
-          <li>Kelas: {kelas.nama_kelas}</li>
-          <li>Jenis kelamin: {jenisKelaminFX}</li>
-        </ul>
-      </section>
 
-      <section>
-        <h2>Ringkasan Kehadiran 30 Hari Terakhir</h2>
-        <AttendanceCaseSummary siswa={siswa} kelas={kelas} data={data} periodStart={periodStart} periodEnd={periodEnd} />
+        <AttendanceCaseSummary
+          siswa={siswa}
+          kelas={kelas}
+          data={data}
+          periodStart={periodStart}
+          periodEnd={periodEnd}
+        />
       </section>
 
       <section>
         <h2>Pesan WhatsApp</h2>
         <p>
-          <label htmlFor="pesan">Pratinjau pesan</label>
-          <br />
-          <textarea id="pesan" defaultValue={pesan} rows={10} cols={60} readOnly />
+          <textarea
+            id="pesan"
+            defaultValue={pesan}
+            rows={10}
+            cols={60}
+            readOnly
+          />
         </p>
 
         <form action={tandaiSudahDihubungi}>
@@ -353,7 +445,10 @@ export default async function HubungiPengajarPage({ params, searchParams }) {
           <p>
             <BackButton btnText="Batal" />
 
-            <WhatsAppSubmitButton waUrl={waUrl} disabled={!waUrl || !currentUserId}>
+            <WhatsAppSubmitButton
+              waUrl={waUrl}
+              disabled={!waUrl || !currentUserId}
+            >
               Kirim Pesan
             </WhatsAppSubmitButton>
           </p>

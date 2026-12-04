@@ -1,4 +1,10 @@
-export default function AttendanceCaseSummary({ siswa, kelas, data, periodStart, periodEnd }) {
+export default function AttendanceCaseSummary({
+  siswa,
+  kelas,
+  data,
+  periodStart,
+  periodEnd,
+}) {
   const nama = siswa?.nama ?? siswa?.name ?? "-";
   const nis = siswa?.nis ?? "-";
   const namaKelas = kelas?.nama_kelas ?? kelas?.name ?? "-";
@@ -9,13 +15,15 @@ export default function AttendanceCaseSummary({ siswa, kelas, data, periodStart,
   const alfa = data?.rekap?.alfa ?? data?.rekap?.alpa ?? 0;
 
   return (
-    <section>
-      <h2>{nama}</h2>
-      <p>NIS: {nis}</p>
-      <p>Kelas: {namaKelas}</p>
-      <p>Periode: {periodStart} sampai {periodEnd}</p>
-      <p>Jumlah Alfa: {jumlahAlfa}</p>
-      <p>Rekap: Hadir {hadir}, Izin {izin}, Sakit {sakit}, Alfa {alfa}</p>
-    </section>
+    <ul>
+      <li>Nama:{nama}</li>
+      <li>NIS: {nis}</li>
+      <li>Kelas: {namaKelas}</li>
+
+      <li>
+        Rekap: Hadir {hadir}, Izin {izin}, Sakit {sakit}, Alfa {alfa}
+      </li>
+      <li>Jumlah Alfa: {jumlahAlfa}</li>
+    </ul>
   );
 }

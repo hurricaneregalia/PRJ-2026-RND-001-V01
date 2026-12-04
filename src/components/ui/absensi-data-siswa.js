@@ -5,14 +5,24 @@ import { useMemo, useState } from "react";
 import FormattedDate from "./formatted-date";
 
 const SORT_OPTIONS = [
-  "tanggal",
-  "nama",
-  "kelas",
-  "pengajar",
-  "hadir",
-  "sakit",
-  "izin",
-  "alfa",
+  { value: "tanggal", label: "tanggal" },
+  { value: "nama", label: "nama" },
+  { value: "kelas", label: "kelas" },
+  { value: "pengajar", label: "pengajar" },
+  { value: "hadir", label: "hadir" },
+  { value: "sakit", label: "sakit" },
+  { value: "izin", label: "izin" },
+  { value: "alfa", label: "alfa" },
+  {
+    value: "persentaseKehadiranDesc",
+    label: "Kehadiran tertinggi",
+    field: "persentaseKehadiran",
+  },
+  {
+    value: "persentaseKehadiranAsc",
+    label: "Kehadiran terendah",
+    field: "persentaseKehadiran",
+  },
 ];
 
 const DEFAULT_FIELDS = {
@@ -25,6 +35,7 @@ const DEFAULT_FIELDS = {
   sakit: true,
   izin: true,
   alfa: true,
+  persentaseKehadiran: true,
   statusTerakhir: true,
   edit: false,
 };
@@ -46,6 +57,35 @@ function formatTanggal(value) {
   return text ? text.slice(0, 10) : "-";
 }
 
+function formatPersentaseKehadiran(item) {
+  const hadir = toNumber(item?.hadir);
+  const sakit = toNumber(item?.sakit);
+  const izin = toNumber(item?.izin);
+  const alfa = toNumber(item?.alfa);
+  const total = hadir + sakit + izin + alfa;
+
+  if (total === 0) {
+    return "-";
+  }
+
+  return `${((hadir / total) * 100).toFixed(1).replace(".", ",")}%`;
+}
+
+function getPersentaseKehadiran(item) {
+  const hadir = toNumber(item?.hadir);
+  const sakit = toNumber(item?.sakit);
+  const izin = toNumber(item?.izin);
+  const alfa = toNumber(item?.alfa);
+  const total = hadir + sakit + izin + alfa;
+
+  if (total === 0) {
+    return null;
+  }
+
+  const persentase = (hadir / total) * 100;
+  return Number.isFinite(persentase) ? persentase : null;
+}
+
 export default function AbsensiDataSiswa({
   status = "Status Terakhir",
   data = [],
@@ -60,11 +100,17 @@ export default function AbsensiDataSiswa({
     ...(showFields || {}),
   };
 
-  const sortOptions = SORT_OPTIONS.filter((option) => fields[option]);
+  const sortOptions = SORT_OPTIONS.filter((option) =>
+    option.field ? fields[option.field] === true : fields[option.value],
+  );
 
-  const activeSortBy = sortOptions.includes(sortBy)
-    ? sortBy
-    : sortOptions[0] || "";
+  const activeSortBy = useMemo(
+    () =>
+      sortOptions.some((option) => option.value === sortBy)
+        ? sortBy
+        : sortOptions[0]?.value || "",
+    [sortOptions, sortBy],
+  );
 
   const hasVisibleInfo =
     fields.tanggal ||
@@ -76,6 +122,7 @@ export default function AbsensiDataSiswa({
     fields.sakit ||
     fields.izin ||
     fields.alfa ||
+    fields.persentaseKehadiran ||
     fields.statusTerakhir;
 
   const sortedData = useMemo(() => {
@@ -87,13 +134,13 @@ export default function AbsensiDataSiswa({
     }
 
     if (activeSortBy === "tanggal") {
-      return items.sort((a, b) =>
+      return items.toSorted((a, b) =>
         String(b?.tanggal || "").localeCompare(String(a?.tanggal || "")),
       );
     }
 
     if (activeSortBy === "nama") {
-      return items.sort((a, b) =>
+      return items.toSorted((a, b) =>
         String(a?.nama || "").localeCompare(String(b?.nama || ""), "id", {
           sensitivity: "base",
         }),
@@ -101,7 +148,7 @@ export default function AbsensiDataSiswa({
     }
 
     if (activeSortBy === "kelas") {
-      return items.sort((a, b) =>
+      return items.toSorted((a, b) =>
         String(a?.kelas || "").localeCompare(String(b?.kelas || ""), "id", {
           sensitivity: "base",
           numeric: true,
@@ -110,7 +157,7 @@ export default function AbsensiDataSiswa({
     }
 
     if (activeSortBy === "pengajar") {
-      return items.sort((a, b) =>
+      return items.toSorted((a, b) =>
         String(a?.pengajar || "").localeCompare(
           String(b?.pengajar || ""),
           "id",
@@ -122,7 +169,31 @@ export default function AbsensiDataSiswa({
       );
     }
 
-    return items.sort(
+    if (
+      activeSortBy === "persentaseKehadiranDesc" ||
+      activeSortBy === "persentaseKehadiranAsc"
+    ) {
+      const direction = activeSortBy === "persentaseKehadiranDesc" ? -1 : 1;
+
+      return items.toSorted((a, b) => {
+        const aValue = getPersentaseKehadiran(a);
+        const bValue = getPersentaseKehadiran(b);
+
+        if (aValue === null && bValue === null) {
+          return 0;
+        }
+        if (aValue === null) {
+          return 1;
+        }
+        if (bValue === null) {
+          return -1;
+        }
+
+        return direction * (aValue - bValue);
+      });
+    }
+
+    return items.toSorted(
       (a, b) => toNumber(b?.[activeSortBy]) - toNumber(a?.[activeSortBy]),
     );
   }, [data, activeSortBy]);
@@ -138,8 +209,8 @@ export default function AbsensiDataSiswa({
             onChange={(event) => setSortBy(event.target.value)}
           >
             {sortOptions.map((option) => (
-              <option key={option} value={option}>
-                {option}
+              <option key={option.value} value={option.value}>
+                {option.label}
               </option>
             ))}
           </select>
@@ -203,6 +274,13 @@ export default function AbsensiDataSiswa({
                   {STATUS_LABELS[
                     String(item?.statusTerakhir || "").toLowerCase()
                   ] || "-"}
+                </>
+              )}
+
+              {fields.persentaseKehadiran && (
+                <>
+                  {" | "}
+                  Persentase Kehadiran: {formatPersentaseKehadiran(item)}
                 </>
               )}
 

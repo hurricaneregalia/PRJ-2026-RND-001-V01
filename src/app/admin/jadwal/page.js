@@ -3,9 +3,9 @@ import Link from "next/link";
 import { connection } from "next/server";
 
 import { listJadwal } from "@/repositories/jadwal-repository";
-import StatusBadge from "@/components/ui/status-badge";
 import { listKelas } from "@/repositories/kelas-repository";
 import { listUsers } from "@/repositories/user-repository";
+import JadwalKelas from "@/components/ui/jadwal-kelas";
 
 export const instant = false;
 
@@ -20,6 +20,23 @@ export default async function DaftarJadwalPage() {
   const users = await listUsers();
   const kelasById = new Map(kelas.map((item) => [item.kelas_id, item]));
   const userById = new Map(users.map((item) => [item.user_id, item]));
+  const jadwalData = jadwal.map((item) => {
+    const kelasItem = kelasById.get(item.kelas_id);
+    const pengajar = kelasItem ? userById.get(kelasItem.pengajar_id) : null;
+
+    return {
+      jadwal_id: item.jadwal_id,
+      kelas_id: kelasItem?.kelas_id || null,
+      nama_kelas: kelasItem?.nama_kelas || "-",
+      hari: item.hari,
+      jam_mulai: item.jam_mulai,
+      jam_selesai: item.jam_selesai,
+      ruangan: item.ruangan || "-",
+      pengajar_id: pengajar?.user_id || null,
+      nama_pengajar: pengajar?.name || "-",
+      status_jadwal: item.status_jadwal,
+    };
+  });
   const aktif = jadwal.filter((item) => item.status_jadwal === "aktif");
   const nonaktif = jadwal.filter((item) => item.status_jadwal !== "aktif");
   const kelasIds = new Set(jadwal.map((item) => item.kelas_id));
@@ -50,29 +67,7 @@ export default async function DaftarJadwalPage() {
 
       <section>
         <h2>Daftar Jadwal</h2>
-        {jadwal.length === 0 ? (
-          <p>Belum ada jadwal.</p>
-        ) : (
-          <ol>
-            {jadwal.map((item) => {
-              const kelasItem = kelasById.get(item.kelas_id);
-              const pengajar = kelasItem
-                ? userById.get(kelasItem.pengajar_id)
-                : null;
-
-              return (
-                <li key={item.jadwal_id}>
-                  {kelasItem?.nama_kelas || item.kelas_id} |{" "}
-                  {pengajar?.name || "-"} | {item.hari} | {item.jam_mulai}–
-                  {item.jam_selesai} | {item.ruangan || "-"} |{" "}
-                  {item.status_jadwal ? <StatusBadge value={item.status_jadwal} /> : null} |{" "}
-                  <Link href={`/admin/jadwal/${item.jadwal_id}`}>Detail</Link> |{" "}
-                  <Link href={`/admin/jadwal/${item.jadwal_id}/edit`}>Edit</Link>
-                </li>
-              );
-            })}
-          </ol>
-        )}
+        <JadwalKelas data={jadwalData} />
       </section>
     </main>
   );
