@@ -41,7 +41,11 @@ function compareNamaKelas(a, b) {
   );
 }
 
-export default function DaftarKelas({ data = [], showFields = {} }) {
+export default function DaftarKelas({
+  data = [],
+  showFields = {},
+  role = "admin",
+}) {
   const [sortBy, setSortBy] = useState("nama");
 
   const fields = {
@@ -113,7 +117,7 @@ export default function DaftarKelas({ data = [], showFields = {} }) {
 
             if (fields.nama) {
               parts.push(
-                <Link key="nama" href={`/admin/kelas/${item?.kelas_id}`}>
+                <Link key="nama" href={`/${role}/kelas/${item?.kelas_id}`}>
                   {item?.nama_kelas || "-"}
                 </Link>,
               );
@@ -123,7 +127,7 @@ export default function DaftarKelas({ data = [], showFields = {} }) {
               parts.push(
                 <span key="pengajar">
                   {item?.pengajar_id ? (
-                    <Link href={`/admin/users/${item.pengajar_id}`}>
+                    <Link href={role === "pengajar" ? "/pengajar/profil" : `/${role}/users/${item.pengajar_id}`}>
                       {item?.nama_pengajar || item.pengajar_id}
                     </Link>
                   ) : (

@@ -172,6 +172,7 @@ export default async function DetailSiswaPage({ params }) {
             sakit: false,
             izin: false,
             alfa: false,
+            persentaseKehadiran: false,
           }}
           status="Status"
         />

@@ -4,20 +4,31 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 
 import { auth } from "@/auth";
-import { createAbsensi } from "@/repositories/absensi-repository";
-import { createAbsensiDetail } from "@/repositories/absensi-detail-repository";
-import { listKelas } from "@/repositories/kelas-repository";
+
 import EntitySelect from "@/components/ui/entity-select";
-import {
-  listKelasSiswa,
-  listKelasSiswaByKelasId,
-} from "@/repositories/kelas-siswa-repository";
-import { listSiswa } from "@/repositories/siswa-repository";
-import { listJadwal } from "@/repositories/jadwal-repository";
-import { KEHADIRAN_STATUSES } from "@/lib/domain-constants";
-import { recordAuditCreate } from "@/repositories/audit-log-repository";
 import ClassCapacityLabel from "@/components/ui/class-capacity-label";
-import { getKelasForPengajar } from "@/services/teacher-scope-service";
+
+import { todayDate } from "@/lib/date-time";
+
+import { listKelasSiswaByKelasId } from "@/repositories/kelas-siswa-repository";
+import { listJadwalByKelasId } from "@/repositories/jadwal-repository";
+import { getSiswaById } from "@/repositories/siswa-repository";
+
+import {
+  getKelasForPengajar,
+  listKelasForPengajar,
+} from "@/services/teacher-scope-service";
+
+import { simpanAbsensi } from "./actions";
+
+const STATUS_OPTIONS = ["hadir", "sakit", "izin", "alfa"];
+
+const STATUS_LABELS = {
+  hadir: "Hadir",
+  sakit: "Sakit",
+  izin: "Izin",
+  alfa: "Alfa",
+};
 
 export const instant = false;
 
@@ -25,21 +36,48 @@ export const metadata = {
   title: "Input Absensi",
 };
 
-export default async function TambahAbsensiPengajarPage({ searchParams }) {
-  await connection();
+async function requirePengajar() {
   const session = await auth();
   const user = session?.user;
 
-  if (
-    !user ||
-    user.bootstrapPending ||
-    user.accountStatus !== "active" ||
-    user.role !== "Pengajar"
-  ) {
+  if (!user || !user.id || user.bootstrapPending || user.accountStatus !== "active") {
     redirect("/login");
   }
 
+  // Admin/non-pengajar tidak boleh memakai halaman Pengajar.
+  if (user.role === "Admin") {
+    redirect("/admin");
+  }
+
+  if (user.role !== "Pengajar") {
+    redirect("/login");
+  }
+
+  return user;
+}
+
+function compareName(left, right) {
+  return String(left || "").localeCompare(String(right || ""), "id", {
+    sensitivity: "base",
+  });
+}
+
+async function findSiswaOrNull(siswaId) {
+  try {
+    return await getSiswaById(siswaId);
+  } catch {
+    return null;
+  }
+}
+
+export default async function TambahAbsensiPengajarPage({ searchParams }) {
+  await connection();
+  const sessionUser = await requirePengajar();
+
+  // session.user.id == users.user_id; auth_user_id tidak digunakan.
+  const pengajarId = sessionUser.id;
   const params = await searchParams;
+
   const selectedKelasId =
     typeof params?.kelas_id === "string"
       ? params.kelas_id
@@ -47,97 +85,67 @@ export default async function TambahAbsensiPengajarPage({ searchParams }) {
         ? params.kelasId
         : "";
 
-  const kelasResult = selectedKelasId
-    ? await getKelasForPengajar(user.id, selectedKelasId)
-    : { status: "not_found" };
-  const selectedKelas = kelasResult.status === "ok" ? kelasResult.data : null;
+  // kelas_id query tidak dipercaya; ownership + kelas aktif divalidasi server.
+  const kelasListResult = await listKelasForPengajar(pengajarId);
+  const ownedActiveKelas = (kelasListResult.status === "ok"
+    ? kelasListResult.data
+    : []
+  )
+    .filter(
+      (item) =>
+        item.pengajar_id === pengajarId && item.status_kelas === "aktif",
+    )
+    .toSorted((a, b) => compareName(a.nama_kelas, b.nama_kelas));
 
-  const kelas = await listKelas();
-  const activeKelas = kelas
-    .filter((item) => item.status_kelas === "aktif")
-    .sort((a, b) =>
-      String(a.nama_kelas || "").localeCompare(
-        String(b.nama_kelas || ""),
-        "id",
-        {
-          sensitivity: "base",
-        },
-      ),
-    );
-  const ownedActiveKelas = [];
-  for (const item of activeKelas) {
-    const result = await getKelasForPengajar(user.id, item.kelas_id);
-    if (result.status === "ok") {
-      ownedActiveKelas.push(item);
+  // kelas_id absent/invalid/foreign => tidak ada kelas terpilih, tanpa data kelas lain.
+  let selectedKelas = null;
+
+  if (selectedKelasId) {
+    const kelasResult = await getKelasForPengajar(pengajarId, selectedKelasId, {
+      requireActive: true,
+    });
+
+    if (
+      kelasResult.status === "ok" &&
+      kelasResult.data &&
+      kelasResult.data.kelas_id === selectedKelasId &&
+      kelasResult.data.pengajar_id === pengajarId &&
+      kelasResult.data.status_kelas === "aktif" &&
+      ownedActiveKelas.some((item) => item.kelas_id === kelasResult.data.kelas_id)
+    ) {
+      selectedKelas = kelasResult.data;
     }
   }
 
-  const memberships = await listKelasSiswa();
-  const activeCountByKelas = new Map();
-
-  memberships
-    .filter((item) => item.status_keanggotaan === "aktif")
-    .forEach((item) => {
-      activeCountByKelas.set(
-        item.kelas_id,
-        (activeCountByKelas.get(item.kelas_id) || 0) + 1,
-      );
-    });
-
-  const jadwal = await listJadwal();
-  const selectedJadwal = selectedKelas
-    ? jadwal.find((item) => item.kelas_id === selectedKelas.kelas_id)
-    : null;
-
-  let students = [];
+  // Membership hanya kelas terverifikasi; siswa output hanya anggota aktif + tidak duplikasi.
+  let studentsTerurut = [];
 
   if (selectedKelas) {
     const memberships = await listKelasSiswaByKelasId(selectedKelas.kelas_id);
-    const activeMemberships = memberships.filter(
-      (item) => item.status_keanggotaan === "aktif",
-    );
-    const siswa = await listSiswa();
-    const siswaById = new Map(siswa.map((item) => [item.siswa_id, item]));
-    students = activeMemberships
-      .map((membership) => siswaById.get(membership.siswa_id))
-      .filter(Boolean);
+    const activeSiswaIds = [
+      ...new Set(
+        memberships
+          .filter(
+            (item) =>
+              item.kelas_id === selectedKelas.kelas_id &&
+              item.status_keanggotaan === "aktif",
+          )
+          .map((item) => item.siswa_id),
+      ),
+    ];
+
+    const siswaList = await Promise.all(activeSiswaIds.map(findSiswaOrNull));
+    studentsTerurut = siswaList
+      .filter(Boolean)
+      .toSorted((a, b) => compareName(a.nama, b.nama));
   }
 
-  async function simpanAbsensi(formData) {
-    "use server";
-
-    const session = await auth();
-    const created = await createAbsensi({
-      kelas_id: formData.get("kelas_id"),
-      jadwal_id: "",
-      tanggal: formData.get("tanggal"),
-      jam_mulai: formData.get("jam_mulai"),
-      jam_selesai: formData.get("jam_selesai"),
-      topik: formData.get("topik"),
-      status_absensi: "final",
-      created_by: session?.user?.id || "",
-    });
-
-    await recordAuditCreate({
-      tableName: "absensi",
-      recordId: created.absensi_id,
-      userId: session?.user?.id || "",
-      after: created,
-      note: "Penambahan absensi dari halaman pengajar",
-    });
-
-    for (const student of students) {
-      await createAbsensiDetail({
-        absensi_id: created.absensi_id,
-        siswa_id: student.siswa_id,
-        status_kehadiran: formData.get(`status_${student.siswa_id}`) || "alfa",
-        catatan: formData.get(`catatan_${student.siswa_id}`) || "",
-        updated_by: session?.user?.id || "",
-      });
-    }
-
-    redirect(`/pengajar/absensi/${created.absensi_id}`);
-  }
+  const jadwal = selectedKelas
+    ? await listJadwalByKelasId(selectedKelas.kelas_id)
+    : [];
+  const selectedJadwal = selectedKelas
+    ? jadwal.find((item) => item.kelas_id === selectedKelas.kelas_id) || null
+    : null;
 
   return (
     <main>
@@ -146,7 +154,7 @@ export default async function TambahAbsensiPengajarPage({ searchParams }) {
         <p>Pilih kelas, lalu catat kehadiran siswa.</p>
         <p>
           <Link href="/pengajar">Dashboard</Link> /{" "}
-          <Link href="/pengajar/kelas">Kelas Saya</Link> / Input Absensi
+          <Link href="/pengajar/absensi">Manajemen Absensi</Link> / Input Absensi
         </p>
       </header>
 
@@ -154,11 +162,11 @@ export default async function TambahAbsensiPengajarPage({ searchParams }) {
         <h2>Pilih Kelas</h2>
         <form method="get">
           <p>
-            <label htmlFor="kelasId">Kelas</label>
+            <label htmlFor="kelas_id">Kelas</label>
             <br />
             <EntitySelect
-              id="kelasId"
-              name="kelasId"
+              id="kelas_id"
+              name="kelas_id"
               items={ownedActiveKelas}
               value={selectedKelasId}
               placeholder="Pilih kelas aktif"
@@ -172,14 +180,10 @@ export default async function TambahAbsensiPengajarPage({ searchParams }) {
         </form>
       </section>
 
-      {selectedKelas && students.length === 0 ? (
+      {selectedKelas && studentsTerurut.length === 0 ? (
         <section>
           <h2>Tidak Dapat Mengisi Absensi</h2>
-          <p>
-            Belum ada siswa yang masuk kelas {selectedKelas.nama_kelas}.
-            Tambahkan siswa ke kelas ini terlebih dahulu sebelum mengisi
-            absensi.
-          </p>
+          <p>Belum ada siswa yang masuk kelas {selectedKelas.nama_kelas}.</p>
         </section>
       ) : selectedKelas ? (
         <form action={simpanAbsensi}>
@@ -192,7 +196,13 @@ export default async function TambahAbsensiPengajarPage({ searchParams }) {
             <p>
               <label htmlFor="tanggal">Tanggal (wajib)</label>
               <br />
-              <input id="tanggal" name="tanggal" type="date" required />
+              <input
+                id="tanggal"
+                name="tanggal"
+                type="date"
+                defaultValue={todayDate()}
+                required
+              />
             </p>
             <p>
               <label htmlFor="jam_mulai">Jam Mulai</label>
@@ -218,32 +228,31 @@ export default async function TambahAbsensiPengajarPage({ searchParams }) {
 
           <section>
             <h2>Kehadiran Siswa</h2>
-            {students.length === 0 ? (
+            {studentsTerurut.length === 0 ? (
               <p>Belum ada siswa aktif di kelas ini.</p>
             ) : (
               <ol>
-                {students.map((student) => (
+                {studentsTerurut.map((student) => (
                   <li key={student.siswa_id}>
-                    {student.nis || "-"} | {student.nama} |{" "}
-                    <label htmlFor={`status_${student.siswa_id}`}>Status</label>{" "}
-                    <select
-                      id={`status_${student.siswa_id}`}
-                      name={`status_${student.siswa_id}`}
-                      defaultValue="hadir"
-                    >
-                      {KEHADIRAN_STATUSES.map((status) => (
-                        <option key={status} value={status}>
-                          {status}
-                        </option>
-                      ))}
-                    </select>{" "}
-                    <label htmlFor={`catatan_${student.siswa_id}`}>
-                      Catatan
-                    </label>{" "}
+                    <p>
+                      {student.nama || student.siswa_id} |{" "}
+                      {student.nis || "-"}
+                    </p>
+                    {STATUS_OPTIONS.map((status) => (
+                      <label key={status}>
+                        <input
+                          type="radio"
+                          name={`status_${student.siswa_id}`}
+                          value={status}
+                          defaultChecked={status === "hadir"}
+                        />{" "}
+                        {STATUS_LABELS[status]}{" "}
+                      </label>
+                    ))}
                     <input
-                      id={`catatan_${student.siswa_id}`}
-                      name={`catatan_${student.siswa_id}`}
                       type="text"
+                      name={`catatan_${student.siswa_id}`}
+                      placeholder="Catatan (opsional)"
                     />
                   </li>
                 ))}

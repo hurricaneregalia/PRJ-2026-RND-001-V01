@@ -8,7 +8,7 @@ import { getUserById } from "@/repositories/user-repository";
 import { listKelasSiswaByKelasId } from "@/repositories/kelas-siswa-repository";
 import { listJadwalByKelasId } from "@/repositories/jadwal-repository";
 import { listAbsensiByKelasId } from "@/repositories/absensi-repository";
-import { listAbsensiDetailByAbsensiId } from "@/repositories/absensi-detail-repository";
+import { listAbsensiDetail } from "@/repositories/absensi-detail-repository";
 import { listSiswa } from "@/repositories/siswa-repository";
 import ClassCapacityLabel from "@/components/ui/class-capacity-label";
 import LinkDetail from "@/components/ui/link-detail";
@@ -46,10 +46,32 @@ export default async function DetailKelasPage({ params }) {
   const jadwal = await listJadwalByKelasId(kelas.kelas_id);
   const jadwalAktif = jadwal.filter((item) => item.status_jadwal === "aktif");
   const absensiKelas = await listAbsensiByKelasId(kelas.kelas_id);
-  const detailLists = await Promise.all(
-    absensiKelas.map((item) => listAbsensiDetailByAbsensiId(item.absensi_id)),
+  const absensiKelasIds = new Set(
+    absensiKelas.map((item) => item.absensi_id),
   );
-  const allDetail = detailLists.flat();
+
+  // Satu kali baca seluruh absensi_detail, lalu kelompokkan per absensi_id.
+  const semuaDetailAbsensi = await listAbsensiDetail();
+  const detailByAbsensiId = new Map();
+  semuaDetailAbsensi.forEach((detail) => {
+    if (!absensiKelasIds.has(detail.absensi_id)) {
+      return;
+    }
+
+    const daftar = detailByAbsensiId.get(detail.absensi_id);
+
+    if (daftar) {
+      daftar.push(detail);
+    } else {
+      detailByAbsensiId.set(detail.absensi_id, [detail]);
+    }
+  });
+  const detailAbsensiDari = (item) =>
+    detailByAbsensiId.get(item.absensi_id) || [];
+
+  const allDetail = absensiKelas.flatMap((item) =>
+    detailAbsensiDari(item),
+  );
   const jumlahHadir = allDetail.filter(
     (item) => item.status_kehadiran === "hadir",
   ).length;
@@ -62,13 +84,10 @@ export default async function DetailKelasPage({ params }) {
   const jumlahAlfa = allDetail.filter(
     (item) => item.status_kehadiran === "alfa",
   ).length;
-  const riwayatAbsensi = await listAbsensiByKelasId(kelas.kelas_id);
-  const riwayatDetailLists = await Promise.all(
-    riwayatAbsensi.map((item) => listAbsensiDetailByAbsensiId(item.absensi_id)),
-  );
+  const riwayatAbsensi = absensiKelas;
   const riwayatItems = riwayatAbsensi
-    .map((item, index) => {
-      const details = riwayatDetailLists[index] || [];
+    .map((item) => {
+      const details = detailAbsensiDari(item);
       const counts = details.reduce(
         (result, detail) => {
           if (result[detail.status_kehadiran] !== undefined) {
@@ -104,8 +123,8 @@ export default async function DetailKelasPage({ params }) {
     (item) => item.pengajar_id === kelas.pengajar_id,
   ).length;
 
-  const absensiKelasData = absensiKelas.map((item, index) => {
-    const details = detailLists[index] || [];
+  const absensiKelasData = absensiKelas.map((item) => {
+    const details = detailAbsensiDari(item);
     const counts = details.reduce(
       (result, detail) => {
         if (result[detail.status_kehadiran] !== undefined) {
@@ -169,18 +188,18 @@ export default async function DetailKelasPage({ params }) {
       .filter((item) => item.status_absensi === "final")
       .map((item) => item.absensi_id),
   );
-  const finalDetail = absensiKelas.flatMap((item, index) =>
-    finalAbsensiIds.has(item.absensi_id) ? detailLists[index] || [] : [],
+  const finalDetail = absensiKelas.flatMap((item) =>
+    finalAbsensiIds.has(item.absensi_id) ? detailAbsensiDari(item) : [],
   );
   const statusTerakhirBySiswa = new Map();
-  absensiKelas.forEach((item, index) => {
+  absensiKelas.forEach((item) => {
     if (!finalAbsensiIds.has(item.absensi_id)) {
       return;
     }
 
     const createdAt = item.created_at || "";
 
-    (detailLists[index] || []).forEach((detail) => {
+    detailAbsensiDari(item).forEach((detail) => {
       const current = statusTerakhirBySiswa.get(detail.siswa_id);
 
       if (!current || createdAt > current.createdAt) {

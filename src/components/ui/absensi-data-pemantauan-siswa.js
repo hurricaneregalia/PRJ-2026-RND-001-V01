@@ -28,6 +28,7 @@ const DEFAULT_FIELDS = {
   statusTerakhir: true,
   edit: true,
   hubungiPengajar: true,
+  hubungiSiswa: false,
 };
 
 const STATUS_LABELS = {
@@ -63,9 +64,10 @@ export default function AbsensiDataPemantauanSiswa({
 
   const sortOptions = SORT_OPTIONS.filter((option) => fields[option]);
 
-  const activeSortBy = sortOptions.includes(sortBy)
-    ? sortBy
-    : sortOptions[0] || "";
+  const activeSortBy = useMemo(
+    () => (sortOptions.includes(sortBy) ? sortBy : sortOptions[0] || ""),
+    [sortOptions, sortBy],
+  );
 
   const hasVisibleInfo =
     fields.tanggal ||
@@ -88,13 +90,13 @@ export default function AbsensiDataPemantauanSiswa({
     }
 
     if (activeSortBy === "tanggal") {
-      return items.sort((a, b) =>
+      return items.toSorted((a, b) =>
         String(b?.tanggal || "").localeCompare(String(a?.tanggal || "")),
       );
     }
 
     if (activeSortBy === "nama") {
-      return items.sort((a, b) =>
+      return items.toSorted((a, b) =>
         String(a?.nama || "").localeCompare(String(b?.nama || ""), "id", {
           sensitivity: "base",
         }),
@@ -102,7 +104,7 @@ export default function AbsensiDataPemantauanSiswa({
     }
 
     if (activeSortBy === "kelas") {
-      return items.sort((a, b) =>
+      return items.toSorted((a, b) =>
         String(a?.kelas || "").localeCompare(String(b?.kelas || ""), "id", {
           sensitivity: "base",
           numeric: true,
@@ -111,7 +113,7 @@ export default function AbsensiDataPemantauanSiswa({
     }
 
     if (activeSortBy === "pengajar") {
-      return items.sort((a, b) =>
+      return items.toSorted((a, b) =>
         String(a?.pengajar || "").localeCompare(
           String(b?.pengajar || ""),
           "id",
@@ -123,7 +125,7 @@ export default function AbsensiDataPemantauanSiswa({
       );
     }
 
-    return items.sort(
+    return items.toSorted(
       (a, b) => toNumber(b?.[activeSortBy]) - toNumber(a?.[activeSortBy]),
     );
   }, [data, activeSortBy]);
@@ -196,6 +198,21 @@ export default function AbsensiDataPemantauanSiswa({
               {fields.izin && <> | Izin: {toNumber(item?.izin)}</>}
 
               {fields.alfa && <> | Alfa: {toNumber(item?.alfa)}</>}
+
+              {fields.hubungiSiswa === true && (
+                <>
+                  {" | "}
+                  <Link
+                    href={`/${role === "pengajar" ? "pengajar" : "admin"}/laporan/hubungi-siswa/${encodeURIComponent(
+                      item?.pengajarId ?? item?.pengajar_id ?? "",
+                    )}?siswaId=${encodeURIComponent(
+                      item?.siswa_id ?? "",
+                    )}&kelasId=${encodeURIComponent(item?.kelas_id ?? "")}`}
+                  >
+                    Hubungi Siswa
+                  </Link>
+                </>
+              )}
 
               {fields.statusTerakhir && (
                 <>

@@ -92,6 +92,7 @@ export default function AbsensiDataSiswa({
   sortBy: initialSortBy = "tanggal",
   role = "admin",
   showFields = {},
+  editMode = "absensi",
 }) {
   const [sortBy, setSortBy] = useState(initialSortBy);
 
@@ -222,7 +223,7 @@ export default function AbsensiDataSiswa({
       ) : (
         <ol>
           {sortedData.map((item, index) => (
-            <li key={item?.absensi_id ?? item?.siswa_id ?? index}>
+            <li key={`${item?.absensi_id ?? "absensi"}-${item?.siswa_id ?? index}`}>
               {fields.tanggal && item?.tanggal && (
                 <>
                   <FormattedDate date={formatTanggal(item.tanggal)} />{" "}
@@ -284,16 +285,22 @@ export default function AbsensiDataSiswa({
                 </>
               )}
 
-              {fields.edit && item?.siswa_id && item?.absensi_id && (
-                <>
-                  {hasVisibleInfo ? " | " : null}
-                  <Link
-                    href={`/${role}/absensi/siswa/${item.siswa_id}/edit?absensi_id=${item.absensi_id}`}
-                  >
-                    Edit
-                  </Link>
-                </>
-              )}
+              {fields.edit &&
+                item?.siswa_id &&
+                (editMode === "siswa" || item?.absensi_id) && (
+                  <>
+                    {hasVisibleInfo ? " | " : null}
+                    <Link
+                      href={
+                        editMode === "siswa"
+                          ? `/${role}/siswa/${encodeURIComponent(item.siswa_id)}`
+                          : `/${role}/absensi/siswa/${item.siswa_id}/edit?absensi_id=${item.absensi_id}`
+                      }
+                    >
+                      Edit
+                    </Link>
+                  </>
+                )}
             </li>
           ))}
         </ol>

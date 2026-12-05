@@ -105,12 +105,14 @@ export default async function DaftarSiswaPage() {
       <section>
         <h2>Daftar Siswa</h2>
         <AbsensiDataSiswa
+          editMode="siswa"
           showFields={{
             hadir: false,
             sakit: false,
             izin: false,
             alfa: false,
             statusTerakhir: false,
+            edit: true,
           }}
           data={siswa.map((item) => {
             const membership = activeMembershipBySiswa.get(item.siswa_id);

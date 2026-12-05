@@ -55,6 +55,7 @@ export default function JadwalKelas({
   data = [],
   showFields = {},
   secId = "jadwal-short",
+  role = "admin",
 }) {
   const [sortBy, setSortBy] = useState("kelas");
 
@@ -137,7 +138,7 @@ export default function JadwalKelas({
               if (fields.kelas) {
                 noScheduleParts.push(
                   item?.kelas_id ? (
-                    <Link key="kelas" href={`/admin/kelas/${item.kelas_id}`}>
+                    <Link key="kelas" href={`/${role}/kelas/${item.kelas_id}`}>
                       {item?.nama_kelas || "-"}
                     </Link>
                   ) : (
@@ -151,7 +152,11 @@ export default function JadwalKelas({
                   item?.pengajar_id ? (
                     <Link
                       key="pengajar"
-                      href={`/admin/users/${item.pengajar_id}`}
+                      href={
+                        role === "pengajar"
+                          ? "/pengajar/profil"
+                          : `/admin/users/${item.pengajar_id}`
+                      }
                     >
                       {item?.nama_pengajar || "-"}
                     </Link>
@@ -165,7 +170,7 @@ export default function JadwalKelas({
                 noScheduleParts.push(
                   <Link
                     key="buat-jadwal"
-                    href={`/admin/jadwal/tambah?kelas_id=${item.kelas_id}`}
+                    href={`/${role}/jadwal/tambah?kelas_id=${item.kelas_id}`}
                   >
                     Buat Jadwal
                   </Link>,
@@ -187,7 +192,7 @@ export default function JadwalKelas({
             if (fields.kelas) {
               parts.push(
                 item?.kelas_id ? (
-                  <Link key="kelas" href={`/admin/kelas/${item.kelas_id}`}>
+                  <Link key="kelas" href={`/${role}/kelas/${item.kelas_id}`}>
                     {item?.nama_kelas || "-"}
                   </Link>
                 ) : (
@@ -217,7 +222,11 @@ export default function JadwalKelas({
                 item?.pengajar_id ? (
                   <Link
                     key="pengajar"
-                    href={`/admin/users/${item.pengajar_id}`}
+                    href={
+                      role === "pengajar"
+                        ? "/pengajar/profil"
+                        : `/admin/users/${item.pengajar_id}`
+                    }
                   >
                     {item?.nama_pengajar || "-"}
                   </Link>
@@ -241,7 +250,7 @@ export default function JadwalKelas({
                 item?.jadwal_id ? (
                   <Link
                     key="edit"
-                    href={`/admin/jadwal/${item.jadwal_id}/edit`}
+                    href={`/${role}/jadwal/${item.jadwal_id}/edit`}
                   >
                     Edit
                   </Link>

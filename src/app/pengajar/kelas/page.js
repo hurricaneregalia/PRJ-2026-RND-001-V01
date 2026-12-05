@@ -5,14 +5,18 @@ import { connection } from "next/server";
 
 import { auth } from "@/auth";
 
-import { listJadwal } from "@/repositories/jadwal-repository";
+import DaftarKelas from "@/components/ui/daftar-kelas";
 import { listKelasSiswa } from "@/repositories/kelas-siswa-repository";
-import { listKelasForPengajar } from "@/services/teacher-scope-service";
+import { getUserById } from "@/repositories/user-repository";
+import {
+  getKelasIdsForPengajar,
+  listKelasForPengajar,
+} from "@/services/teacher-scope-service";
 
 export const instant = false;
 
 export const metadata = {
-  title: "Kelas Saya",
+  title: "Data Kelas",
 };
 
 async function requirePengajar() {
@@ -34,73 +38,93 @@ async function requirePengajar() {
   return user;
 }
 
-function formatJadwal(items) {
-  if (!items || items.length === 0) {
-    return "-";
-  }
-
-  return items
-    .map((item) => `${item.hari || "-"} ${item.jam_mulai || "-"}–${item.jam_selesai || "-"}`)
-    .join(", ");
-}
-
-export default async function KelasSayaPage() {
+export default async function DaftarKelasPengajarPage() {
   await connection();
-  const user = await requirePengajar();
+  const sessionUser = await requirePengajar();
 
-  const [kelasResult, memberships, jadwal] = await Promise.all([
-    listKelasForPengajar(user.id),
-    listKelasSiswa(),
-    listJadwal(),
-  ]);
+  // Identitas pengajar selalu dari session; session.user.id == users.user_id.
+  const pengajarId = sessionUser.id;
 
-  const ownedKelas = kelasResult.status === "ok" ? kelasResult.data : [];
-  const ownedKelasIds = new Set(ownedKelas.map((item) => item.kelas_id));
+  const [kelasPengajarResult, ownedKelasIdsResult, membershipsAll, pengajar] =
+    await Promise.all([
+      listKelasForPengajar(pengajarId, { includeNonaktif: true }),
+      getKelasIdsForPengajar(pengajarId),
+      listKelasSiswa(),
+      getUserById(pengajarId),
+    ]);
+
+  const kelasPengajar =
+    kelasPengajarResult.status === "ok" ? kelasPengajarResult.data : [];
+  // Hanya kelas milik pengajar ini; tidak ada kelas global/pengajar lain.
+  const ownedKelasIdSet = new Set(
+    ownedKelasIdsResult.status === "ok" ? ownedKelasIdsResult.data : [],
+  );
+
+  // Scope kelas + verifikasi ownership berdasarkan kelas.pengajar_id.
+  const kelas = kelasPengajar.filter(
+    (item) =>
+      ownedKelasIdSet.has(item.kelas_id) &&
+      String(item.pengajar_id) === String(pengajarId),
+  );
+
+  // Membership hanya kelas miliknya + status aktif. Tidak query siswa global.
+  const memberships = membershipsAll.filter(
+    (item) =>
+      ownedKelasIdSet.has(item.kelas_id) && item.status_keanggotaan === "aktif",
+  );
+
   const activeCountByKelas = new Map();
-  const jadwalByKelas = new Map();
+  memberships.forEach((item) => {
+    activeCountByKelas.set(
+      item.kelas_id,
+      (activeCountByKelas.get(item.kelas_id) || 0) + 1,
+    );
+  });
 
-  for (const item of memberships) {
-    if (item.status_keanggotaan !== "aktif" || !ownedKelasIds.has(item.kelas_id)) {
-      continue;
-    }
+  // Kelas aktif milik pengajar ini untuk kuota kelas.
+  const activeKelasPengajar = kelas.filter(
+    (item) => item.status_kelas === "aktif",
+  );
+  const teacherTerisi = activeKelasPengajar.length;
+  const teacherLimit = Number(pengajar?.limit_kelas) || 0;
+  const namaPengajar = pengajar?.name || sessionUser.name || "-";
 
-    activeCountByKelas.set(item.kelas_id, (activeCountByKelas.get(item.kelas_id) || 0) + 1);
-  }
+  const kelasData = kelas.map((item) => {
+    const terisi = activeCountByKelas.get(item.kelas_id) || 0;
+    const kapasitas = Number(item.kapasitas) || 0;
 
-  for (const item of jadwal) {
-    if (item.status_jadwal !== "aktif" || !ownedKelasIds.has(item.kelas_id)) {
-      continue;
-    }
-
-    const current = jadwalByKelas.get(item.kelas_id) || [];
-    current.push(item);
-    jadwalByKelas.set(item.kelas_id, current);
-  }
+    return {
+      kelas_id: item.kelas_id,
+      nama_kelas: item.nama_kelas,
+      pengajar_id: item.pengajar_id,
+      nama_pengajar: namaPengajar,
+      kapasitas,
+      terisi,
+      sisa: kapasitas - terisi,
+      status_kelas: item.status_kelas,
+      teacherTerisi,
+      teacherLimit,
+    };
+  });
 
   return (
     <main>
       <header>
-        <h1>Kelas Saya</h1>
+        <h1>Data Kelas</h1>
+        <p>Kelola kelas bimbingan.</p>
         <p>
-          <Link href="/pengajar">Dashboard</Link> / Kelas Saya
+          <Link href="/pengajar">Dashboard</Link> /{" "}
+          <Link href="/pengajar/kelas">Manajemen Kelas</Link>
         </p>
       </header>
+
       <section>
         <h2>Daftar Kelas</h2>
-        <ul>
-          <li>No | Nama Kelas | Mata Pelajaran | Jadwal Rutin | Jumlah Siswa | Aksi</li>
-          {ownedKelas.length === 0 ? (
-            <li>Belum ada kelas aktif.</li>
-          ) : (
-            ownedKelas.map((item, index) => (
-              <li key={item.kelas_id}>
-                {index + 1} | {item.nama_kelas} | - | {formatJadwal(jadwalByKelas.get(item.kelas_id))} |{" "}
-                {activeCountByKelas.get(item.kelas_id) || 0} |{" "}
-                <Link href={`/pengajar/kelas/${item.kelas_id}`}>Lihat Kelas</Link>
-              </li>
-            ))
-          )}
-        </ul>
+        <DaftarKelas
+          data={kelasData}
+          role="pengajar"
+          showFields={{ pengajar: false }}
+        />
       </section>
     </main>
   );

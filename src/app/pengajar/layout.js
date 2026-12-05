@@ -44,7 +44,13 @@ export default async function PengajarLayout({ children }) {
       <header>
         <p>
           <Link href="/pengajar/">
-            <Image src={sekolah?.logo || DEFAULT_LOGO} alt={sekolah?.nama_sekolah || "Logo sekolah"} width={40} height={40} unoptimized />{" "}
+            <Image
+              src={sekolah?.logo || DEFAULT_LOGO}
+              alt={sekolah?.nama_sekolah || "Logo sekolah"}
+              width={40}
+              height={40}
+              unoptimized
+            />{" "}
             {sekolah?.nama_sekolah || "Informasi sekolah belum tersedia."}
           </Link>
         </p>
@@ -54,8 +60,34 @@ export default async function PengajarLayout({ children }) {
       <form action={logout}>
         <button type="submit">Logout</button>
       </form>
+      <ul>
+        <li>
+          <Link href="/pengajar/">Dashboard</Link>
+        </li>{" "}
+        <li>
+          <Link href="/pengajar/absensi">Absensi</Link>
+        </li>
+        <li>
+          <Link href="/pengajar/siswa">Siswa</Link>
+        </li>{" "}
+        <li>
+          <Link href="/pengajar/pemantauan">Pemantauan</Link>
+        </li>
+        <li>
+          <Link href="/pengajar/kelas">Kelas</Link>
+        </li>
+        <li>
+          <Link href="/pengajar/jadwal">Jadwal</Link>
+        </li>{" "}
+        <li>
+          <Link href="/pengajar/profil">Profil</Link>
+        </li>
+      </ul>
       {children}
-      <footer>{sekolah?.nama_sekolah || "Informasi sekolah belum tersedia."}</footer>
+      <footer>
+        {sekolah?.nama_sekolah || "Informasi sekolah belum tersedia."} |{" "}
+        {sekolah?.alamat || "Informasi sekolah belum tersedia."}
+      </footer>
     </>
   );
 }

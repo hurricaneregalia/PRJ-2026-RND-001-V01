@@ -11,9 +11,9 @@ import { listKelasSiswa } from "@/repositories/kelas-siswa-repository";
 import { listSiswa } from "@/repositories/siswa-repository";
 import { listAbsensi } from "@/repositories/absensi-repository";
 import { listAbsensiDetail } from "@/repositories/absensi-detail-repository";
+import { listJadwal } from "@/repositories/jadwal-repository";
 import StatistikData from "@/components/ui/statistik-data";
 import KelasData1 from "@/components/ui/kelas-data-1";
-import AbsensiDataSiswa from "@/components/ui/absensi-data-siswa";
 
 export const instant = false;
 
@@ -62,6 +62,13 @@ export default async function DetailUserPage({ params }) {
   const absensi = await listAbsensi();
   const detail = await listAbsensiDetail();
   const absensiById = new Map(absensi.map((item) => [item.absensi_id, item]));
+  const jadwal = isPengajar ? await listJadwal() : [];
+  const jadwalByKelas = new Map();
+  for (const item of jadwal) {
+    const list = jadwalByKelas.get(item.kelas_id) || [];
+    list.push(item);
+    jadwalByKelas.set(item.kelas_id, list);
+  }
 
   return (
     <main>
@@ -183,6 +190,7 @@ export default async function DetailUserPage({ params }) {
                     0,
                     Number(kelas.kapasitas || 0) - siswaKelas.length,
                   ),
+                  jadwal: jadwalByKelas.get(kelas.kelas_id) || [],
                 };
                 const rekapSiswaKelas = siswaKelas.map((siswa) => ({
                   siswa_id: siswa.siswa_id,
@@ -217,7 +225,6 @@ export default async function DetailUserPage({ params }) {
                         ).length,
                       }}
                     />
-                    <AbsensiDataSiswa data={rekapSiswaKelas} />
                   </li>
                 );
               })}

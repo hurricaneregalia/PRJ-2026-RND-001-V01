@@ -175,7 +175,13 @@ export default function AbsensiDataKelas({
               {fields.edit && (
                 <>
                   {" | "}
-                  <Link href={`/${role}/absensi/${item?.absensi_id}/edit`}>
+                  <Link
+                    href={
+                      role === "pengajar"
+                        ? `/pengajar/kelas/${item?.kelas_id}/absensi/${item?.absensi_id}/edit`
+                        : `/${role}/absensi/${item?.absensi_id}/edit`
+                    }
+                  >
                     Edit
                   </Link>
                 </>
