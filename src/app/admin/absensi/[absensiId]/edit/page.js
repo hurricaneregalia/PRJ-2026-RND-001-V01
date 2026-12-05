@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { connection } from "next/server";
 
-import { auth } from "@/auth";
+import { requireActiveAdmin } from "@/lib/admin-auth";
 import {
   getAbsensiById,
   updateAbsensi,
@@ -14,8 +14,16 @@ import {
 } from "@/repositories/absensi-detail-repository";
 import { getKelasById } from "@/repositories/kelas-repository";
 import { getSiswaById } from "@/repositories/siswa-repository";
+import { getUserById } from "@/repositories/user-repository";
+import { listKelasSiswaByKelasId } from "@/repositories/kelas-siswa-repository";
+import { getJadwalById } from "@/repositories/jadwal-repository";
 import { KEHADIRAN_STATUSES } from "@/lib/domain-constants";
 import { recordAuditUpdate } from "@/repositories/audit-log-repository";
+import { assertRecordId } from "@/lib/id-generator";
+import { ID_PREFIXES } from "@/lib/sheet-schema";
+import { assertKnownFormFields } from "@/lib/server-action-form";
+import { optionalString, requireEnum } from "@/lib/validation";
+import { ValidationError } from "@/lib/data-errors";
 import FormatDate from "@/components/ui/format-date";
 import FormIsiAbsensiSiswa from "@/components/ui/form-isi-absensi-siswa";
 
@@ -53,30 +61,172 @@ export default async function EditAbsensiPage({ params }) {
   async function simpanAbsensi(formData) {
     "use server";
 
-    const session = await auth();
-    const before = await getAbsensiById(absensiId);
-    const after = await updateAbsensi(absensiId, {
-      tanggal: before?.tanggal ?? absensi.tanggal,
-      jam_mulai: before?.jam_mulai ?? absensi.jam_mulai,
-      jam_selesai: before?.jam_selesai ?? absensi.jam_selesai,
-      topik: formData.get("topik"),
+    const { adminId } = await requireActiveAdmin();
+
+    assertKnownFormFields(
+      formData,
+      ["topik"],
+      ["status_", "catatan_"],
+      "absensi",
+    );
+
+    const normalizedAbsensiId = assertRecordId(
+      absensiId,
+      ID_PREFIXES.absensi,
+      "absensi_id",
+    );
+    const before = await getAbsensiById(normalizedAbsensiId);
+
+    if (!before || before.absensi_id !== normalizedAbsensiId) {
+      notFound();
+    }
+
+    if (before.status_absensi !== "final") {
+      throw new ValidationError("status_absensi must be final", {
+        field: "status_absensi",
+      });
+    }
+
+    const kelas = await getKelasById(before.kelas_id);
+
+    if (!kelas || kelas.kelas_id !== before.kelas_id || kelas.status_kelas !== "aktif") {
+      notFound();
+    }
+
+    assertRecordId(kelas.pengajar_id, ID_PREFIXES.users, "kelas.pengajar_id");
+    const pengajar = await getUserById(kelas.pengajar_id);
+
+    if (
+      !pengajar ||
+      pengajar.user_id !== kelas.pengajar_id ||
+      pengajar.role !== "Pengajar" ||
+      pengajar.account_status !== "active" ||
+      pengajar.auth_user_id === pengajar.user_id
+    ) {
+      notFound();
+    }
+
+    if (before.jadwal_id) {
+      assertRecordId(before.jadwal_id, ID_PREFIXES.jadwal, "jadwal_id");
+      const jadwal = await getJadwalById(before.jadwal_id);
+
+      if (
+        !jadwal ||
+        jadwal.kelas_id !== kelas.kelas_id ||
+        jadwal.status_jadwal !== "aktif"
+      ) {
+        notFound();
+      }
+    }
+
+    const currentDetail = await listAbsensiDetailByAbsensiId(
+      normalizedAbsensiId,
+    );
+    const memberships = await listKelasSiswaByKelasId(kelas.kelas_id);
+    const seenSiswa = new Set();
+    const preparedDetails = [];
+
+    for (const item of currentDetail) {
+      const absensiDetailId = assertRecordId(
+        item.absensi_detail_id,
+        ID_PREFIXES.absensi_detail,
+        "absensi_detail_id",
+      );
+      const siswaId = assertRecordId(item.siswa_id, ID_PREFIXES.siswa, "siswa_id");
+
+      if (item.absensi_id !== normalizedAbsensiId || seenSiswa.has(siswaId)) {
+        notFound();
+      }
+
+      seenSiswa.add(siswaId);
+
+      const siswa = await getSiswaById(siswaId);
+
+      if (!siswa || siswa.status !== "aktif") {
+        notFound();
+      }
+
+      const membership = memberships.find(
+        (entry) =>
+          entry.kelas_id === kelas.kelas_id &&
+          entry.siswa_id === siswaId &&
+          entry.status_keanggotaan === "aktif",
+      );
+
+      if (!membership) {
+        notFound();
+      }
+
+      const statusField = `status_${absensiDetailId}`;
+      const catatanField = `catatan_${absensiDetailId}`;
+      const statusValue = formData.has(statusField)
+        ? requireEnum(formData.get(statusField), statusField, KEHADIRAN_STATUSES)
+        : item.status_kehadiran;
+      const catatanValue = formData.has(catatanField)
+        ? optionalString(formData.get(catatanField), catatanField, {
+            maxLength: 500,
+          })
+        : item.catatan || "";
+
+      if (!KEHADIRAN_STATUSES.includes(statusValue)) {
+        throw new ValidationError(`${statusField} is invalid`, {
+          field: statusField,
+        });
+      }
+
+      preparedDetails.push({
+        absensiDetailId,
+        status_kehadiran: statusValue,
+        catatan: catatanValue,
+      });
+    }
+
+    for (const field of formData.keys()) {
+      if (field.startsWith("status_")) {
+        const id = field.slice("status_".length);
+        if (!preparedDetails.some((item) => item.absensiDetailId === id)) {
+          throw new ValidationError(`${field} does not reference current absensi detail`, {
+            field,
+          });
+        }
+      }
+
+      if (field.startsWith("catatan_")) {
+        const id = field.slice("catatan_".length);
+        if (!preparedDetails.some((item) => item.absensiDetailId === id)) {
+          throw new ValidationError(`${field} does not reference current absensi detail`, {
+            field,
+          });
+        }
+      }
+    }
+
+    const topik = optionalString(
+      formData.has("topik") ? formData.get("topik") : before.topik,
+      "topik",
+      { maxLength: 500 },
+    );
+
+    const after = await updateAbsensi(normalizedAbsensiId, {
+      tanggal: before.tanggal,
+      jam_mulai: before.jam_mulai,
+      jam_selesai: before.jam_selesai,
+      topik,
       status_absensi: "final",
     });
 
-    for (const item of detail) {
-      await updateAbsensiDetail(item.absensi_detail_id, {
-        status_kehadiran:
-          formData.get(`status_${item.absensi_detail_id}`) ||
-          item.status_kehadiran,
-        catatan: formData.get(`catatan_${item.absensi_detail_id}`) || "",
-        updated_by: session?.user?.id || "",
+    for (const item of preparedDetails) {
+      await updateAbsensiDetail(item.absensiDetailId, {
+        status_kehadiran: item.status_kehadiran,
+        catatan: item.catatan,
+        updated_by: adminId,
       });
     }
 
     await recordAuditUpdate({
       tableName: "absensi",
       recordId: absensiId,
-      userId: session?.user?.id || "",
+      userId: adminId,
       before,
       after,
       note: "Perubahan absensi dari halaman admin",

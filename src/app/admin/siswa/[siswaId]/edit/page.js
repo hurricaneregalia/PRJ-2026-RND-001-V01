@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { connection } from "next/server";
 
-import { auth } from "@/auth";
-import { getSiswaById, updateSiswa } from "@/repositories/siswa-repository";
+import { requireActiveAdmin } from "@/lib/admin-auth";
+import { getSiswaById, updateSiswa, listSiswa } from "@/repositories/siswa-repository";
 import {
   createKelasSiswa,
   findActiveKelasSiswaBySiswaId,
@@ -20,6 +20,13 @@ import {
   recordAuditUpdate,
 } from "@/repositories/audit-log-repository";
 import { todayDate } from "@/lib/date-time";
+import { SISWA_STATUSES, JENIS_KELAMIN } from "@/lib/domain-constants";
+import { assertRecordId } from "@/lib/id-generator";
+import { ID_PREFIXES } from "@/lib/sheet-schema";
+import { assertKnownFormFields } from "@/lib/server-action-form";
+import { optionalDate, optionalEnum, optionalString, requireEnum, requireString } from "@/lib/validation";
+import { ConflictError } from "@/lib/data-errors";
+import { getUserById } from "@/repositories/user-repository";
 
 export const instant = false;
 
@@ -76,35 +83,146 @@ export default async function EditSiswaPage({ params }) {
   async function simpanSiswa(formData) {
     "use server";
 
-    const session = await auth();
-    const before = await getSiswaById(siswaId);
-    const after = await updateSiswa(siswaId, {
-      nama: formData.get("nama"),
-      nis: formData.get("nis"),
-      jenis_kelamin: formData.get("jenis_kelamin"),
-      tanggal_lahir: formData.get("tanggal_lahir") || "",
-      alamat: formData.get("alamat") || "",
-      no_hp: formData.get("no_hp") || "",
-      status: formData.get("status"),
+    const { adminId } = await requireActiveAdmin();
+
+    assertKnownFormFields(
+      formData,
+      ["nama", "nis", "jenis_kelamin", "tanggal_lahir", "alamat", "no_hp", "status", "kelas_id"],
+      [],
+      "siswa",
+    );
+
+    const normalizedSiswaId = assertRecordId(siswaId, ID_PREFIXES.siswa, "siswa_id");
+    const before = await getSiswaById(normalizedSiswaId);
+
+    if (!before || before.siswa_id !== normalizedSiswaId || before.status !== "aktif") {
+      notFound();
+    }
+
+    const nama = requireString(formData.get("nama"), "nama", { maxLength: 200 });
+    const nis = requireString(formData.get("nis"), "nis", { maxLength: 50 });
+
+    const currentSiswa = await listSiswa();
+    const nisTerpakai = currentSiswa.some(
+      (item) =>
+        item.siswa_id !== normalizedSiswaId &&
+        String(item.nis || "").trim() === nis,
+    );
+
+    if (nisTerpakai) {
+      throw new ConflictError("nis sudah dipakai", { field: "nis" });
+    }
+    const jenisKelamin = optionalEnum(
+      formData.get("jenis_kelamin"),
+      "jenis_kelamin",
+      JENIS_KELAMIN,
+    );
+    const tanggalLahir = optionalDate(formData.get("tanggal_lahir"), "tanggal_lahir");
+    const alamat = optionalString(formData.get("alamat"), "alamat", { maxLength: 500 });
+    const noHp = optionalString(formData.get("no_hp"), "no_hp", { maxLength: 30 });
+    const status = requireEnum(formData.get("status"), "status", SISWA_STATUSES);
+    const selectedKelasId = assertRecordId(
+      requireString(formData.get("kelas_id"), "kelas_id"),
+      ID_PREFIXES.kelas,
+      "kelas_id",
+    );
+
+    const selectedKelas = await getKelasById(selectedKelasId);
+
+    if (
+      !selectedKelas ||
+      selectedKelas.kelas_id !== selectedKelasId ||
+      selectedKelas.status_kelas !== "aktif"
+    ) {
+      notFound();
+    }
+
+    assertRecordId(selectedKelas.pengajar_id, ID_PREFIXES.users, "kelas.pengajar_id");
+    const pengajar = await getUserById(selectedKelas.pengajar_id);
+
+    if (
+      !pengajar ||
+      pengajar.user_id !== selectedKelas.pengajar_id ||
+      pengajar.role !== "Pengajar" ||
+      pengajar.account_status !== "active" ||
+      pengajar.auth_user_id === pengajar.user_id
+    ) {
+      notFound();
+    }
+
+    const activeMembership = await findActiveKelasSiswaBySiswaId(normalizedSiswaId);
+
+    if (activeMembership) {
+      assertRecordId(activeMembership.kelas_siswa_id, ID_PREFIXES.kelas_siswa, "kelas_siswa_id");
+      assertRecordId(activeMembership.kelas_id, ID_PREFIXES.kelas, "kelas_id");
+      assertRecordId(activeMembership.siswa_id, ID_PREFIXES.siswa, "siswa_id");
+
+      if (
+        activeMembership.siswa_id !== normalizedSiswaId ||
+        activeMembership.status_keanggotaan !== "aktif"
+      ) {
+        notFound();
+      }
+
+      const currentKelas = await getKelasById(activeMembership.kelas_id);
+
+      if (
+        !currentKelas ||
+        currentKelas.kelas_id !== activeMembership.kelas_id ||
+        currentKelas.status_kelas !== "aktif"
+      ) {
+        notFound();
+      }
+    }
+
+    // Tahap 5: capacity + no duplicate active pada kelas tujuan sebelum mutasi.
+    if (activeMembership?.kelas_id !== selectedKelasId) {
+      const allMembershipsNow = await listKelasSiswa();
+      const targetActive = allMembershipsNow.filter(
+        (item) => item.kelas_id === selectedKelasId && item.status_keanggotaan === "aktif",
+      );
+      const kapasitas = selectedKelas.kapasitas;
+
+      if (!Number.isInteger(kapasitas) || kapasitas < 0) {
+        throw new ConflictError("kelas.kapasitas must be an integer >= 0", { field: "kapasitas" });
+      }
+
+      if (targetActive.length + 1 > kapasitas) {
+        throw new ConflictError(
+          `activeTarget + 1 must be <= kapasitas (${targetActive.length} + 1 > ${kapasitas})`,
+          { field: "kapasitas" },
+        );
+      }
+
+      if (targetActive.some((item) => item.siswa_id === normalizedSiswaId)) {
+        throw new ConflictError("no active same kelas_id", { field: "kelas_id" });
+      }
+    }
+
+    const after = await updateSiswa(normalizedSiswaId, {
+      nama,
+      nis,
+      jenis_kelamin: jenisKelamin,
+      tanggal_lahir: tanggalLahir,
+      alamat,
+      no_hp: noHp,
+      status,
     });
 
     await recordAuditUpdate({
       tableName: "siswa",
-      recordId: siswaId,
-      userId: session?.user?.id || "",
+      recordId: normalizedSiswaId,
+      userId: adminId,
       before,
       after,
       note: "Perubahan siswa dari halaman admin",
     });
 
-    const selectedKelasId = formData.get("kelas_id");
-    const activeMembership = await findActiveKelasSiswaBySiswaId(siswaId);
-
     if (activeMembership?.kelas_id !== selectedKelasId) {
       if (activeMembership) {
         const newMembership = await createKelasSiswa({
           kelas_id: selectedKelasId,
-          siswa_id: siswaId,
+          siswa_id: normalizedSiswaId,
           tanggal_mulai: todayDate(),
           status_keanggotaan: "pending",
         });
@@ -117,14 +235,14 @@ export default async function EditSiswaPage({ params }) {
         await recordAuditCreate({
           tableName: "kelas_siswa",
           recordId: newMembership.kelas_siswa_id,
-          userId: session?.user?.id || "",
+          userId: adminId,
           after: newMembership,
           note: "Perpindahan kelas saat edit siswa",
         });
       } else {
         const newMembership = await createKelasSiswa({
           kelas_id: selectedKelasId,
-          siswa_id: siswaId,
+          siswa_id: normalizedSiswaId,
           tanggal_mulai: todayDate(),
           status_keanggotaan: "aktif",
         });
@@ -132,14 +250,14 @@ export default async function EditSiswaPage({ params }) {
         await recordAuditCreate({
           tableName: "kelas_siswa",
           recordId: newMembership.kelas_siswa_id,
-          userId: session?.user?.id || "",
+          userId: adminId,
           after: newMembership,
           note: "Penambahan keanggotaan kelas saat edit siswa",
         });
       }
     }
 
-    redirect(`/admin/siswa/${siswaId}`);
+    redirect(`/admin/siswa/${normalizedSiswaId}`);
   }
 
   return (

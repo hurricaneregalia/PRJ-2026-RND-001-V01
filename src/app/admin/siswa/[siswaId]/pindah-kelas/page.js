@@ -1,17 +1,22 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { connection } from "next/server";
 
-import { auth } from "@/auth";
+import { requireActiveAdmin } from "@/lib/admin-auth";
 import StatusBadge from "@/components/ui/status-badge";
 import { getSiswaById } from "@/repositories/siswa-repository";
-import { findActiveKelasSiswaBySiswaId, listKelasSiswa } from "@/repositories/kelas-siswa-repository";
+import { findActiveKelasSiswaBySiswaId, listKelasSiswa, listKelasSiswaBySiswaId } from "@/repositories/kelas-siswa-repository";
 import { getKelasById, listKelas } from "@/repositories/kelas-repository";
 import EntitySelect from "@/components/ui/entity-select";
 import { transferStudents } from "@/services/class-transfer-service";
 import { todayDate } from "@/lib/date-time";
 import { recordAuditAdmin } from "@/repositories/audit-log-repository";
+import { assertKnownFormFields } from "@/lib/server-action-form";
+import { assertRecordId } from "@/lib/id-generator";
+import { ID_PREFIXES } from "@/lib/sheet-schema";
+import { requireDate, requireString } from "@/lib/validation";
+import { ValidationError } from "@/lib/data-errors";
 
 export const instant = false;
 
@@ -53,21 +58,59 @@ export default async function PindahKelasSiswaPage({ params }) {
   async function simpanPemindahan(formData) {
     "use server";
 
-    const session = await auth();
-    const targetKelasId = formData.get("kelas_tujuan_id");
+    const { adminId } = await requireActiveAdmin();
+
+    assertKnownFormFields(
+      formData,
+      ["kelas_tujuan_id", "tanggal_pemindahan"],
+      [],
+      "pemindahan_kelas",
+    );
+
+    const normalizedSiswaId = assertRecordId(siswaId, ID_PREFIXES.siswa, "siswa_id");
+    const kelasTujuanId = assertRecordId(
+      requireString(formData.get("kelas_tujuan_id"), "kelas_tujuan_id"),
+      ID_PREFIXES.kelas,
+      "kelas_tujuan_id",
+    );
+    const tanggalPemindahan = formData.has("tanggal_pemindahan")
+      ? requireDate(formData.get("tanggal_pemindahan"), "tanggal_pemindahan")
+      : todayDate();
+
+    // Re-fetch source membership; jangan percaya render `kelasSekarang`.
+    const currentMemberships = await listKelasSiswaBySiswaId(normalizedSiswaId);
+    const activeSource = currentMemberships.find(
+      (item) => item.status_keanggotaan === "aktif",
+    );
+
+    if (!activeSource || !activeSource.kelas_id) {
+      notFound();
+    }
+
+    const kelasAsalId = assertRecordId(activeSource.kelas_id, ID_PREFIXES.kelas, "kelas_asal_id");
+
+    if (!kelasAsalId) {
+      throw new ValidationError("kelasAsalId is required", { field: "kelasAsalId" });
+    }
+
+    if (kelasAsalId === kelasTujuanId) {
+      throw new ValidationError("kelas_asal_id must differ from kelas_tujuan_id", {
+        field: "kelas_tujuan_id",
+      });
+    }
 
     const batch = await transferStudents({
-      kelasAsalId: kelasSekarang?.kelas_id || "",
-      kelasTujuanId: targetKelasId,
-      tanggalPemindahan: formData.get("tanggal_pemindahan") || todayDate(),
-      dilakukanOleh: session?.user?.id || "",
-      siswaIds: [siswaId],
+      kelasAsalId,
+      kelasTujuanId,
+      tanggalPemindahan,
+      dilakukanOleh: adminId,
+      siswaIds: [normalizedSiswaId],
     });
 
     await recordAuditAdmin({
       tableName: "pemindahan_kelas",
       recordId: batch.pemindahan_id,
-      userId: session?.user?.id || "",
+      userId: adminId,
       after: batch,
       note: "Pemindahan kelas individual",
     });

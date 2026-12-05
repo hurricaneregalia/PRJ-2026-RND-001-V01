@@ -1,10 +1,16 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { connection } from "next/server";
 
-import { auth } from "@/auth";
-import { getUserById, updateUser } from "@/repositories/user-repository";
+import { requireActiveAdmin } from "@/lib/admin-auth";
+import { getUserById, listUsers, updateUser } from "@/repositories/user-repository";
+import { ACCOUNT_STATUSES, USER_ROLES } from "@/lib/domain-constants";
+import { assertRecordId } from "@/lib/id-generator";
+import { ID_PREFIXES } from "@/lib/sheet-schema";
+import { assertKnownFormFields } from "@/lib/server-action-form";
+import { optionalString, requireEmail, requireEnum, requireInteger, requireString } from "@/lib/validation";
+import { ValidationError } from "@/lib/data-errors";
 import { recordAuditUpdate } from "@/repositories/audit-log-repository";
 import RoleSelectWithLimit from "@/components/ui/role-select-with-limit";
 
@@ -33,28 +39,87 @@ export default async function EditPenggunaPage({ params }) {
   async function simpanPengguna(formData) {
     "use server";
 
-    const session = await auth();
-    const before = await getUserById(userId);
-    const nextEmail = formData.get("email");
+    const { adminId } = await requireActiveAdmin();
+
+    assertKnownFormFields(
+      formData,
+      ["name", "email", "role", "account_status", "no_hp", "limit_kelas"],
+      [],
+      "users",
+    );
+
+    const normalizedUserId = assertRecordId(userId, ID_PREFIXES.users, "user_id");
+    const before = await getUserById(normalizedUserId);
+
+    if (
+      !before ||
+      before.user_id !== normalizedUserId ||
+      before.auth_user_id === before.user_id
+    ) {
+      notFound();
+    }
+
+    const name = requireString(formData.get("name"), "name", { maxLength: 200 });
+    const nextEmail = requireEmail(formData.get("email"), "email");
+    const role = requireEnum(formData.get("role"), "role", USER_ROLES);
+    const accountStatus = requireEnum(
+      formData.get("account_status"),
+      "account_status",
+      ACCOUNT_STATUSES,
+    );
+    const noHp = optionalString(formData.get("no_hp"), "no_hp", { maxLength: 30 });
+    // `users.limit_kelas` numeric; tidak ada Number(...||0) silent.
+    const limitRaw = formData.get("limit_kelas");
+    const limitKelas =
+      role === "Pengajar"
+        ? Number(requireInteger(limitRaw, "limit_kelas", { min: 0, max: 10000 }))
+        : limitRaw === null || limitRaw === undefined || String(limitRaw).trim() === ""
+          ? 0
+          : Number(requireInteger(limitRaw, "limit_kelas", { min: 0, max: 10000 }));
     const update = {
-      name: formData.get("name"),
+      name,
       email: nextEmail,
-      role: formData.get("role"),
-      account_status: formData.get("account_status"),
-      no_hp: formData.get("no_hp"),
-      limit_kelas: Number(formData.get("limit_kelas") || 0),
+      role,
+      account_status: accountStatus,
+      no_hp: noHp,
+      limit_kelas: limitKelas,
     };
 
-    if (before?.auth_user_id && before.auth_user_id === before.email) {
+    let nextAuthUserId = before.auth_user_id;
+
+    if (before.auth_user_id && before.auth_user_id === before.email) {
+      nextAuthUserId = nextEmail;
       update.auth_user_id = nextEmail;
     }
 
-    const after = await updateUser(userId, update);
+    if (!nextAuthUserId || nextAuthUserId === normalizedUserId) {
+      notFound();
+    }
+
+    const allUsers = await listUsers();
+    const emailConflict = allUsers.some(
+      (entry) =>
+        entry.user_id !== normalizedUserId &&
+        String(entry.email || "").trim().toLowerCase() === nextEmail,
+    );
+    const authUserIdConflict = allUsers.some(
+      (entry) =>
+        entry.user_id !== normalizedUserId &&
+        String(entry.auth_user_id || "").trim() === String(nextAuthUserId || "").trim(),
+    );
+
+    if (emailConflict || authUserIdConflict) {
+      throw new ValidationError("email or auth_user_id is already in use", {
+        field: "email",
+      });
+    }
+
+    const after = await updateUser(normalizedUserId, update);
 
     await recordAuditUpdate({
       tableName: "users",
-      recordId: userId,
-      userId: session?.user?.id || "",
+      recordId: normalizedUserId,
+      userId: adminId,
       before,
       after,
       note: "Perubahan pengguna dari halaman admin",

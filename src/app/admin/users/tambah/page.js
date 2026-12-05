@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { auth } from "@/auth";
-import { JENIS_KELAMIN } from "@/lib/domain-constants";
-import { requireEnum } from "@/lib/validation";
-import { createUser } from "@/repositories/user-repository";
+import { requireActiveAdmin } from "@/lib/admin-auth";
+import { ACCOUNT_STATUSES, JENIS_KELAMIN, USER_ROLES } from "@/lib/domain-constants";
+import { optionalString, requireEmail, requireEnum, requireInteger, requireString } from "@/lib/validation";
+import { assertKnownFormFields } from "@/lib/server-action-form";
+import { ValidationError } from "@/lib/data-errors";
+import { createUser, listUsers } from "@/repositories/user-repository";
 import { recordAuditCreate } from "@/repositories/audit-log-repository";
 import RequiredFieldsForm from "@/components/ui/required-fields-form";
 import RoleSelectWithLimit from "@/components/ui/role-select-with-limit";
@@ -17,18 +19,51 @@ export default function TambahPenggunaPage() {
   async function tambahPengguna(formData) {
     "use server";
 
-    const session = await auth();
-    const name = formData.get("name");
-    const email = formData.get("email");
+    const { adminId } = await requireActiveAdmin();
+
+    assertKnownFormFields(
+      formData,
+      ["name", "email", "jenis_kelamin", "no_hp", "role", "account_status", "limit_kelas"],
+      [],
+      "users",
+    );
+
+    const name = requireString(formData.get("name"), "name", { maxLength: 200 });
+    const email = requireEmail(formData.get("email"), "email");
     const jenisKelamin = requireEnum(
       formData.get("jenis_kelamin"),
       "jenis_kelamin",
       JENIS_KELAMIN,
     );
-    const noHp = formData.get("no_hp");
-    const role = formData.get("role");
-    const accountStatus = formData.get("account_status");
-    const limitKelas = Number(formData.get("limit_kelas") || 2);
+    const noHp = optionalString(formData.get("no_hp"), "no_hp", { maxLength: 30 });
+    const role = requireEnum(formData.get("role"), "role", USER_ROLES);
+    const accountStatus = requireEnum(
+      formData.get("account_status"),
+      "account_status",
+      ACCOUNT_STATUSES,
+    );
+    // `users.limit_kelas` numeric; tidak ada Number(...||0) silent.
+    const limitRaw = formData.get("limit_kelas");
+    const limitKelas =
+      role === "Pengajar"
+        ? Number(requireInteger(limitRaw, "limit_kelas", { min: 0, max: 10000 }))
+        : limitRaw === null || limitRaw === undefined || String(limitRaw).trim() === ""
+          ? 2
+          : Number(requireInteger(limitRaw, "limit_kelas", { min: 0, max: 10000 }));
+
+    const allUsers = await listUsers();
+    const emailConflict = allUsers.some(
+      (entry) => String(entry.email || "").trim().toLowerCase() === email,
+    );
+    const authUserIdConflict = allUsers.some(
+      (entry) => String(entry.auth_user_id || "").trim() === email,
+    );
+
+    if (emailConflict || authUserIdConflict) {
+      throw new ValidationError("email or auth_user_id is already in use", {
+        field: "email",
+      });
+    }
 
     const created = await createUser({
       auth_user_id: email,
@@ -45,7 +80,7 @@ export default function TambahPenggunaPage() {
     await recordAuditCreate({
       tableName: "users",
       recordId: created.user_id,
-      userId: session?.user?.id || "",
+      userId: adminId,
       after: created,
       note: "Penambahan pengguna dari halaman admin",
     });

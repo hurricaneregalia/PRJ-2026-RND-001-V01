@@ -1,11 +1,20 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { connection } from "next/server";
 
+import { requireActiveAdmin } from "@/lib/admin-auth";
 import { getKelasById, listKelas, updateKelas } from "@/repositories/kelas-repository";
-import { listUsers } from "@/repositories/user-repository";
+import { getUserById, listUsers } from "@/repositories/user-repository";
 import EntitySelect from "@/components/ui/entity-select";
+import { KELAS_STATUSES } from "@/lib/domain-constants";
+import { assertRecordId } from "@/lib/id-generator";
+import { ID_PREFIXES } from "@/lib/sheet-schema";
+import { assertKnownFormFields } from "@/lib/server-action-form";
+import { requireEnum, requireInteger, requireString } from "@/lib/validation";
+import { ConflictError } from "@/lib/data-errors";
+import { listKelasSiswaByKelasId } from "@/repositories/kelas-siswa-repository";
+import { assertCapacity, activeKelasCountForTeacher, readLimitKelas } from "@/lib/capacity";
 
 export const instant = false;
 
@@ -56,12 +65,90 @@ export default async function EditKelasPage({ params }) {
   async function simpanKelas(formData) {
     "use server";
 
-    await updateKelas(kelasId, {
-      kode_kelas: formData.get("kode_kelas"),
-      nama_kelas: formData.get("nama_kelas"),
-      pengajar_id: formData.get("pengajar_id"),
-      kapasitas: Number(formData.get("kapasitas") || 0),
-      status_kelas: formData.get("status_kelas"),
+    await requireActiveAdmin();
+
+    assertKnownFormFields(
+      formData,
+      ["kode_kelas", "nama_kelas", "pengajar_id", "kapasitas", "status_kelas"],
+      [],
+      "kelas",
+    );
+
+    const normalizedKelasId = assertRecordId(kelasId, ID_PREFIXES.kelas, "kelas_id");
+    const currentKelas = await getKelasById(normalizedKelasId);
+
+    if (!currentKelas || currentKelas.kelas_id !== normalizedKelasId) {
+      notFound();
+    }
+
+    const pengajarId = assertRecordId(
+      requireString(formData.get("pengajar_id"), "pengajar_id"),
+      ID_PREFIXES.users,
+      "pengajar_id",
+    );
+    const pengajar = await getUserById(pengajarId);
+
+    if (
+      !pengajar ||
+      pengajar.user_id !== pengajarId ||
+      pengajar.role !== "Pengajar" ||
+      pengajar.account_status !== "active" ||
+      pengajar.auth_user_id === pengajar.user_id
+    ) {
+      notFound();
+    }
+
+    const kodeKelas = requireString(formData.get("kode_kelas"), "kode_kelas", {
+      maxLength: 50,
+    });
+    const namaKelas = requireString(formData.get("nama_kelas"), "nama_kelas", {
+      maxLength: 200,
+    });
+    const statusKelas = requireEnum(
+      formData.get("status_kelas"),
+      "status_kelas",
+      KELAS_STATUSES,
+    );
+
+    // Kapasitas numeric; tidak ada Number(...||0) silent; tidak boleh di bawah siswa aktif.
+    const kapasitas = Number(
+      requireInteger(formData.get("kapasitas"), "kapasitas", { min: 0, max: 10000 }),
+    );
+    const kelasSiswaList = await listKelasSiswaByKelasId(normalizedKelasId);
+    const activeMembers = kelasSiswaList.filter(
+      (item) => item.status_keanggotaan === "aktif",
+    ).length;
+
+    if (kapasitas < activeMembers) {
+      throw new ConflictError(
+        `kapasitas ${kapasitas} must not be below active members ${activeMembers}`,
+        { field: "kapasitas" },
+      );
+    }
+
+    // teacher quota users.limit_kelas (numeric).
+    if (statusKelas === "aktif") {
+      const limitKelas = readLimitKelas(pengajar);
+      const activeKelasForTeacher = activeKelasCountForTeacher(
+        await listKelas(),
+        pengajarId,
+        normalizedKelasId,
+      );
+      const willBeActive = currentKelas.status_kelas === "aktif" ? 1 : 0;
+      assertCapacity({
+        activeCount: activeKelasForTeacher,
+        adding: willBeActive ? 0 : 1,
+        kapasitas: limitKelas,
+        field: "users.limit_kelas",
+      });
+    }
+
+    await updateKelas(normalizedKelasId, {
+      kode_kelas: kodeKelas,
+      nama_kelas: namaKelas,
+      pengajar_id: pengajarId,
+      kapasitas,
+      status_kelas: statusKelas,
     });
 
     redirect(`/admin/kelas/${kelasId}`);

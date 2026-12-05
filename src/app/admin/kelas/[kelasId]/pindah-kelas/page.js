@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { connection } from "next/server";
 
-import { auth } from "@/auth";
+import { requireActiveAdmin } from "@/lib/admin-auth";
 import BackButton from "@/components/ui/back-button";
 import StatusBadge from "@/components/ui/status-badge";
 import NoteBox from "@/components/layout/note-box";
@@ -19,6 +19,11 @@ import { getUserById } from "@/repositories/user-repository";
 import { transferStudents } from "@/services/class-transfer-service";
 import { todayDate } from "@/lib/date-time";
 import { recordAuditAdmin } from "@/repositories/audit-log-repository";
+import { assertKnownFormFields } from "@/lib/server-action-form";
+import { assertRecordId } from "@/lib/id-generator";
+import { ID_PREFIXES } from "@/lib/sheet-schema";
+import { requireDate, requireString } from "@/lib/validation";
+import { ValidationError, ConflictError } from "@/lib/data-errors";
 
 export const instant = false;
 
@@ -70,24 +75,73 @@ export default async function PindahKelasKelasPage({ params }) {
   async function simpanPemindahan(formData) {
     "use server";
 
-    const session = await auth();
+    const { adminId } = await requireActiveAdmin();
+
+    assertKnownFormFields(
+      formData,
+      ["kelas_tujuan_id", "tanggal_pemindahan"],
+      ["siswa_"],
+      "pemindahan_kelas",
+    );
+
+    const kelasAsalId = assertRecordId(kelasId, ID_PREFIXES.kelas, "kelas_asal_id");
+
+    if (!kelasAsalId) {
+      throw new ValidationError("kelasAsalId is required", { field: "kelasAsalId" });
+    }
+
+    const kelasTujuanId = assertRecordId(
+      requireString(formData.get("kelas_tujuan_id"), "kelas_tujuan_id"),
+      ID_PREFIXES.kelas,
+      "kelas_tujuan_id",
+    );
+
+    if (kelasAsalId === kelasTujuanId) {
+      throw new ConflictError("kelas_asal_id must differ from kelas_tujuan_id", {
+        field: "kelas_tujuan_id",
+      });
+    }
+
+    const tanggalPemindahan = formData.has("tanggal_pemindahan")
+      ? requireDate(formData.get("tanggal_pemindahan"), "tanggal_pemindahan")
+      : todayDate();
+
     const selectedIds = [...formData.keys()]
       .filter((key) => key.startsWith("siswa_"))
-      .map((key) => formData.get(key))
-      .filter(Boolean);
+      .map((key) => {
+        const value = formData.get(key);
+
+        if (typeof value !== "string" || value.trim() === "") {
+          throw new ValidationError("siswa_id is required", { field: key });
+        }
+
+        return assertRecordId(value.trim(), ID_PREFIXES.siswa, key);
+      });
+
+    if (selectedIds.length === 0) {
+      throw new ValidationError("siswaIds must contain at least one siswa_id", {
+        field: "siswaIds",
+      });
+    }
+
+    const uniqueSelectedIds = [...new Set(selectedIds)];
+
+    if (uniqueSelectedIds.length !== selectedIds.length) {
+      throw new ConflictError("duplicate siswa_id in siswaIds", { field: "siswaIds" });
+    }
 
     const batch = await transferStudents({
-      kelasAsalId: kelasId,
-      kelasTujuanId: formData.get("kelas_tujuan_id"),
-      tanggalPemindahan: formData.get("tanggal_pemindahan") || todayDate(),
-      dilakukanOleh: session?.user?.id || "",
-      siswaIds: selectedIds,
+      kelasAsalId,
+      kelasTujuanId,
+      tanggalPemindahan,
+      dilakukanOleh: adminId,
+      siswaIds: uniqueSelectedIds,
     });
 
     await recordAuditAdmin({
       tableName: "pemindahan_kelas",
       recordId: batch.pemindahan_id,
-      userId: session?.user?.id || "",
+      userId: adminId,
       after: batch,
       note: "Pemindahan kelas batch",
     });

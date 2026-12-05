@@ -1,11 +1,17 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { connection } from "next/server";
 
 import { auth } from "@/auth";
+import { requireActiveAdmin } from "@/lib/admin-auth";
 import BackButton from "@/components/ui/back-button";
-import { getUserById, updateUser } from "@/repositories/user-repository";
+import { getUserById, listUsers, updateUser } from "@/repositories/user-repository";
+import { assertRecordId } from "@/lib/id-generator";
+import { ID_PREFIXES } from "@/lib/sheet-schema";
+import { assertKnownFormFields } from "@/lib/server-action-form";
+import { optionalString, requireEmail, requireString } from "@/lib/validation";
+import { ValidationError } from "@/lib/data-errors";
 
 export const instant = false;
 
@@ -33,15 +39,51 @@ export default async function EditProfilAdminPage() {
   async function simpanProfil(formData) {
     "use server";
 
-    const session = await auth();
-    if (!session?.user?.id) {
-      redirect("/login");
+    const { adminId } = await requireActiveAdmin();
+
+    assertKnownFormFields(formData, ["name", "email", "no_hp"], [], "profil");
+
+    const normalizedAdminId = assertRecordId(adminId, ID_PREFIXES.users, "user_id");
+    const currentUser = await getUserById(normalizedAdminId);
+
+    if (
+      !currentUser ||
+      currentUser.user_id !== normalizedAdminId ||
+      currentUser.role !== "Admin" ||
+      currentUser.account_status !== "active" ||
+      currentUser.auth_user_id === currentUser.user_id
+    ) {
+      notFound();
     }
 
-    await updateUser(session.user.id, {
-      name: formData.get("name"),
-      email: formData.get("email"),
-      no_hp: formData.get("no_hp"),
+    const name = requireString(formData.get("name"), "name", { maxLength: 200 });
+    const email = requireEmail(formData.get("email"), "email");
+    const noHp = optionalString(formData.get("no_hp"), "no_hp", { maxLength: 30 });
+
+    const allUsers = await listUsers();
+    const emailConflict = allUsers.some(
+      (entry) =>
+        entry.user_id !== normalizedAdminId &&
+        String(entry.email || "").trim().toLowerCase() === email,
+    );
+    const authUserIdConflict = allUsers.some(
+      (entry) =>
+        entry.user_id !== normalizedAdminId &&
+        String(entry.auth_user_id || "").trim() ===
+          String(currentUser.auth_user_id || "").trim() &&
+        String(entry.auth_user_id || "").trim() !== "",
+    );
+
+    if (emailConflict || authUserIdConflict) {
+      throw new ValidationError("email or auth_user_id is already in use", {
+        field: "email",
+      });
+    }
+
+    await updateUser(normalizedAdminId, {
+      name,
+      email,
+      no_hp: noHp,
     });
 
     redirect("/admin/profil");

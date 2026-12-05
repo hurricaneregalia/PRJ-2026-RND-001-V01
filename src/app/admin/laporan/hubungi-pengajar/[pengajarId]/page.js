@@ -1,19 +1,23 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { connection } from "next/server";
 
 import { auth } from "@/auth";
+import { requireActiveAdmin } from "@/lib/admin-auth";
 import BackButton from "@/components/ui/back-button";
 import WhatsAppSubmitButton from "@/components/ui/whatsapp-submit-button";
 import ContactHistoryList from "@/components/ui/contact-history-list";
 import AttendanceCaseSummary from "@/components/ui/attendance-case-summary";
 import { todayDate } from "@/lib/date-time";
-import { parseRecordId } from "@/lib/id-generator";
+import { assertRecordId, parseRecordId } from "@/lib/id-generator";
+import { ID_PREFIXES } from "@/lib/sheet-schema";
+import { assertKnownFormFields } from "@/lib/server-action-form";
 import { listAbsensi } from "@/repositories/absensi-repository";
 import { listAbsensiDetail } from "@/repositories/absensi-detail-repository";
 import { recordAuditCreate } from "@/repositories/audit-log-repository";
 import { getKelasById } from "@/repositories/kelas-repository";
+import { listKelasSiswaByKelasId } from "@/repositories/kelas-siswa-repository";
 import {
   createPemantauan,
   findActivePemantauan,
@@ -246,31 +250,62 @@ export default async function HubungiPengajarPage({ params, searchParams }) {
     : "";
   const halamanKasus = `/admin/laporan/hubungi-pengajar/${pengajar.user_id}?siswaId=${encodeURIComponent(siswa.siswa_id)}&kelasId=${encodeURIComponent(kelas.kelas_id)}`;
 
-  async function tandaiSudahDihubungi() {
+  async function tandaiSudahDihubungi(formData) {
     "use server";
 
-    const actionSession = await auth();
-    const actionUserId = actionSession?.user?.id || "";
+    const { adminId } = await requireActiveAdmin();
 
-    if (!actionUserId) {
-      redirect(`${halamanKasus}&status=gagal`);
-    }
+    assertKnownFormFields(formData, [], [], "riwayat_kontak");
+
+    const verifiedAdminId = assertRecordId(adminId, ID_PREFIXES.users, "adminId");
+    const pengajarId = assertRecordId(
+      pengajar.user_id,
+      ID_PREFIXES.users,
+      "pengajar_id",
+    );
+    const kelasId = assertRecordId(kelas.kelas_id, ID_PREFIXES.kelas, "kelas_id");
+    const siswaId = assertRecordId(siswa.siswa_id, ID_PREFIXES.siswa, "siswa_id");
 
     const [currentPengajar, currentKelas, currentSiswa] = await Promise.all([
-      getUserById(pengajar.user_id),
-      getKelasById(kelas.kelas_id),
-      getSiswaById(siswa.siswa_id),
+      getUserById(pengajarId),
+      getKelasById(kelasId),
+      getSiswaById(siswaId),
     ]);
 
     if (
       !currentPengajar ||
+      currentPengajar.user_id !== pengajarId ||
       currentPengajar.role !== "Pengajar" ||
+      currentPengajar.account_status !== "active" ||
+      currentPengajar.auth_user_id === currentPengajar.user_id ||
       !currentKelas ||
+      currentKelas.kelas_id !== kelasId ||
+      currentKelas.status_kelas !== "aktif" ||
       currentKelas.pengajar_id !== currentPengajar.user_id ||
-      !currentSiswa
+      !currentSiswa ||
+      currentSiswa.siswa_id !== siswaId ||
+      currentSiswa.status !== "aktif"
     ) {
-      redirect(`${halamanKasus}&status=gagal`);
+      notFound();
     }
+
+    assertRecordId(currentKelas.pengajar_id, ID_PREFIXES.users, "kelas.pengajar_id");
+
+    const currentMemberships = await listKelasSiswaByKelasId(currentKelas.kelas_id);
+    const currentMembership = currentMemberships.find(
+      (item) =>
+        item.kelas_id === currentKelas.kelas_id &&
+        item.siswa_id === currentSiswa.siswa_id &&
+        item.status_keanggotaan === "aktif",
+    );
+
+    if (!currentMembership) {
+      notFound();
+    }
+
+    assertRecordId(currentMembership.kelas_siswa_id, ID_PREFIXES.kelas_siswa, "kelas_siswa_id");
+    assertRecordId(currentMembership.kelas_id, ID_PREFIXES.kelas, "kelas_id");
+    assertRecordId(currentMembership.siswa_id, ID_PREFIXES.siswa, "siswa_id");
 
     const actionPeriodEnd = todayDate();
     const actionPeriodStart = shiftDate(actionPeriodEnd, -30);
@@ -288,7 +323,21 @@ export default async function HubungiPengajarPage({ params, searchParams }) {
     });
     const currentNomorWhatsApp = normalizeWhatsAppNumber(currentPengajar.no_hp);
 
-    if (!currentNomorWhatsApp) {
+    if (!currentNomorWhatsApp || currentNomorWhatsApp.length > 30) {
+      redirect(`${halamanKasus}&status=gagal`);
+    }
+
+    const currentPesan = buildMessage({
+      pengajarName: currentPengajar.name,
+      pengajarJenisKelamin: currentPengajar.jenis_kelamin,
+      siswa: currentSiswa,
+      kelas: currentKelas,
+      data: currentData,
+      periodStart: actionPeriodStart,
+      periodEnd: actionPeriodEnd,
+    });
+
+    if (!currentPesan || currentPesan.length > 5000) {
       redirect(`${halamanKasus}&status=gagal`);
     }
 
@@ -297,20 +346,38 @@ export default async function HubungiPengajarPage({ params, searchParams }) {
       currentKelas.kelas_id,
     );
 
+    if (currentPemantauan) {
+      assertRecordId(
+        currentPemantauan.pemantauan_id,
+        ID_PREFIXES.pemantauan_ketidakhadiran,
+        "pemantauan_id",
+      );
+
+      if (
+        currentPemantauan.siswa_id !== currentSiswa.siswa_id ||
+        currentPemantauan.kelas_id !== currentKelas.kelas_id ||
+        currentPemantauan.status_pemantauan !== "aktif"
+      ) {
+        notFound();
+      }
+    }
+
+    const pemantauanPayload = {
+      siswa_id: currentSiswa.siswa_id,
+      kelas_id: currentKelas.kelas_id,
+      tanggal_mulai: todayDate(),
+      jumlah_alpa_terakhir: currentData.jumlahAlfa,
+      status_pemantauan: "aktif",
+    };
+
     if (!currentPemantauan) {
       try {
-        currentPemantauan = await createPemantauan({
-          siswa_id: currentSiswa.siswa_id,
-          kelas_id: currentKelas.kelas_id,
-          tanggal_mulai: todayDate(),
-          jumlah_alpa_terakhir: currentData.jumlahAlfa,
-          status_pemantauan: "aktif",
-        });
+        currentPemantauan = await createPemantauan(pemantauanPayload);
 
         await recordAuditCreate({
           tableName: "pemantauan_ketidakhadiran",
           recordId: currentPemantauan.pemantauan_id,
-          userId: actionUserId,
+          userId: verifiedAdminId,
           after: currentPemantauan,
           note: "Pembuatan pemantauan dari halaman hubungi pengajar",
         });
@@ -330,33 +397,56 @@ export default async function HubungiPengajarPage({ params, searchParams }) {
     }
 
     if (!currentPemantauan) {
-      redirect(`${halamanKasus}&status=gagal`);
+      notFound();
     }
+
+    assertRecordId(
+      currentPemantauan.pemantauan_id,
+      ID_PREFIXES.pemantauan_ketidakhadiran,
+      "pemantauan_id",
+    );
 
     const currentRiwayat = await listRiwayatKontakByPemantauanId(
       currentPemantauan.pemantauan_id,
     );
+
+    for (const item of currentRiwayat) {
+      assertRecordId(item.kontak_id, ID_PREFIXES.riwayat_kontak, "kontak_id");
+      assertRecordId(item.pemantauan_id, ID_PREFIXES.pemantauan_ketidakhadiran, "pemantauan_id");
+      assertRecordId(item.kelas_id, ID_PREFIXES.kelas, "kelas_id");
+      assertRecordId(item.siswa_id, ID_PREFIXES.siswa, "siswa_id");
+      assertRecordId(item.dikirim_oleh, ID_PREFIXES.users, "dikirim_oleh");
+
+      if (
+        item.pemantauan_id !== currentPemantauan.pemantauan_id ||
+        item.kelas_id !== currentKelas.kelas_id ||
+        item.siswa_id !== currentSiswa.siswa_id ||
+        item.pengajar_id !== currentPengajar.user_id ||
+        item.penerima_id !== currentPengajar.user_id ||
+        item.jenis_pengirim !== "Admin" ||
+        item.jenis_penerima !== "Pengajar"
+      ) {
+        notFound();
+      }
+    }
+
     const sudahDihubungi = currentRiwayat.some(
       (item) =>
+        item.pemantauan_id === currentPemantauan.pemantauan_id &&
         item.siswa_id === currentSiswa.siswa_id &&
         item.kelas_id === currentKelas.kelas_id &&
+        item.pengajar_id === currentPengajar.user_id &&
+        item.penerima_id === currentPengajar.user_id &&
+        item.jenis_pengirim === "Admin" &&
+        item.jenis_penerima === "Pengajar" &&
         item.tanggal_kontak === todayDate() &&
-        item.dikirim_oleh === actionUserId,
+        item.dikirim_oleh === verifiedAdminId,
     );
 
     if (sudahDihubungi) {
       redirect(`${halamanKasus}&status=sudah`);
     }
 
-    const currentPesan = buildMessage({
-      pengajarName: currentPengajar.name,
-      pengajarJenisKelamin: currentPengajar.jenis_kelamin,
-      siswa: currentSiswa,
-      kelas: currentKelas,
-      data: currentData,
-      periodStart: actionPeriodStart,
-      periodEnd: actionPeriodEnd,
-    });
     const kontak = await createRiwayatKontak({
       pemantauan_id: currentPemantauan.pemantauan_id,
       siswa_id: currentSiswa.siswa_id,
@@ -371,20 +461,21 @@ export default async function HubungiPengajarPage({ params, searchParams }) {
       periode_awal: actionPeriodStart,
       periode_akhir: actionPeriodEnd,
       status_pengiriman: "dikonfirmasi_terkirim",
-      dikirim_oleh: actionUserId,
+      dikirim_oleh: verifiedAdminId,
       tanggal_kontak: todayDate(),
     });
 
     await recordAuditCreate({
       tableName: "riwayat_kontak",
       recordId: kontak.kontak_id,
-      userId: actionUserId,
+      userId: verifiedAdminId,
       after: kontak,
       note: "Pencatatan kontak pengajar dari halaman hubungi pengajar",
     });
 
     redirect(`${halamanKasus}&status=tersimpan`);
   }
+
   const jenisKelaminFX =
     siswa.jenis_kelamin === "P" ? "Perempuan" : "Laki-laki";
   return (
