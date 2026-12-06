@@ -5,6 +5,7 @@ import { connection } from "next/server";
 
 import { auth } from "@/auth";
 import { requireActiveAdmin } from "@/lib/admin-auth";
+import { revalidatePath } from "next/cache";
 import BackButton from "@/components/ui/back-button";
 import WhatsAppSubmitButton from "@/components/ui/whatsapp-submit-button";
 import ContactHistoryList from "@/components/ui/contact-history-list";
@@ -148,6 +149,8 @@ function getStringParam(value) {
 
 export default async function HubungiPengajarPage({ params, searchParams }) {
   await connection();
+  // Tahap 7: Generate UUID operationId di klien sebelum Server Action dipanggil
+  const operationId = crypto.randomUUID();
   const { pengajarId } = await params;
   const query = await searchParams;
   const siswaId = getStringParam(query?.siswaId);
@@ -248,12 +251,16 @@ export default async function HubungiPengajarPage({ params, searchParams }) {
   const waUrl = nomorWhatsApp
     ? `https://wa.me/${nomorWhatsApp}?text=${encodeURIComponent(pesan)}`
     : "";
+    // Tahap 7: Baca operationId dari form data (UUID dari klien)
+    const operationId = formData.get('operationId');
   const halamanKasus = `/admin/laporan/hubungi-pengajar/${pengajar.user_id}?siswaId=${encodeURIComponent(siswa.siswa_id)}&kelasId=${encodeURIComponent(kelas.kelas_id)}`;
 
   async function tandaiSudahDihubungi(formData) {
     "use server";
 
     const { adminId } = await requireActiveAdmin();
+    // Tahap 7: Baca operationId dari form data (UUID dari klien)
+    const operationId = formData.get('operationId');
 
     assertKnownFormFields(formData, [], [], "riwayat_kontak");
 
@@ -532,6 +539,7 @@ export default async function HubungiPengajarPage({ params, searchParams }) {
         </p>
 
         <form action={tandaiSudahDihubungi}>
+        <input type="hidden" name="operationId" value={operationId} />
           {" "}
           <p>
             <BackButton btnText="Batal" />

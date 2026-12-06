@@ -9,7 +9,7 @@ const STATUS_LABELS = {
   alfa: "Alfa",
 };
 
-export default function FormIsiAbsensiSiswa({ data = [], action, topik = "" }) {
+export default function FormIsiAbsensiSiswa({ data = [], action, topik = "", operationId }) {
   const items = Array.isArray(data) ? data : [];
 
   // Urutkan siswa berdasarkan nama secara alfabetis (A-Z)
@@ -25,6 +25,7 @@ export default function FormIsiAbsensiSiswa({ data = [], action, topik = "" }) {
   return (
     <form action={action}>
       <input type="hidden" name="topik" defaultValue={topik} />
+      <input type="hidden" name="operationId" value={operationId} />
 
       {sortedItems.length === 0 ? (
         <p>Belum ada data kehadiran siswa.</p>

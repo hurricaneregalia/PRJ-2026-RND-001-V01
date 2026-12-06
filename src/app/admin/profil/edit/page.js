@@ -5,6 +5,7 @@ import { connection } from "next/server";
 
 import { auth } from "@/auth";
 import { requireActiveAdmin } from "@/lib/admin-auth";
+import { revalidatePath } from "next/cache";
 import BackButton from "@/components/ui/back-button";
 import { getUserById, listUsers, updateUser } from "@/repositories/user-repository";
 import { assertRecordId } from "@/lib/id-generator";
@@ -86,6 +87,20 @@ export default async function EditProfilAdminPage() {
       no_hp: noHp,
     });
 
+    await recordAuditUpdate({
+      tableName: "users",
+      recordId: normalizedAdminId,
+      userId: adminId,
+      before: currentUser,
+      after: {
+        name: name,
+        email: email,
+        no_hp: noHp,
+      },
+      note: "Perubahan profil dari halaman admin",
+    });
+
+    revalidatePath("/admin/profil");
     redirect("/admin/profil");
   }
 

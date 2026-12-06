@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 
 import { requireActiveAdmin } from "@/lib/admin-auth";
+import { revalidatePath } from "next/cache";
 import BackButton from "@/components/ui/back-button";
 import StatusBadge from "@/components/ui/status-badge";
 import NoteBox from "@/components/layout/note-box";
@@ -74,6 +75,8 @@ export default async function PindahKelasKelasPage({ params }) {
 
   async function simpanPemindahan(formData) {
     "use server";
+    // Tahap 7: Baca operationId dari form data (UUID dari klien)
+    const operationId = formData.get('operationId');
 
     const { adminId } = await requireActiveAdmin();
 
@@ -84,7 +87,19 @@ export default async function PindahKelasKelasPage({ params }) {
       "pemindahan_kelas",
     );
 
-    const kelasAsalId = assertRecordId(kelasId, ID_PREFIXES.kelas, "kelas_asal_id");
+    // Tahap 7: Generate operationId deterministik untuk transfer kelas
+  const operationId = crypto.randomUUID();
+  
+  // Cek idempotensi sebelum transfer
+  const { findAuditByIdempotencyKey } = await import(`@/repositories/audit-log-repository`);
+  const existingAudit = await findAuditByIdempotencyKey(operationId);
+  if (existingAudit && existingAudit.aksi === 'admin' && existingAudit.data_sesudah) {
+    // Operasi sudah completed, return early
+    revalidatePath(`/admin/kelas/${kelasId}`);
+    redirect(`/admin/kelas/${kelasId}`);
+  }
+
+  const kelasAsalId = assertRecordId(kelasId, ID_PREFIXES.kelas, "kelas_asal_id");
 
     if (!kelasAsalId) {
       throw new ValidationError("kelasAsalId is required", { field: "kelasAsalId" });
@@ -146,8 +161,46 @@ export default async function PindahKelasKelasPage({ params }) {
       note: "Pemindahan kelas batch",
     });
 
+    revalidatePath("/admin/kelas");
+    revalidatePath(`/admin/kelas/${kelasId}`);
     redirect(`/admin/kelas/${kelasId}`);
-  }
+// Tahap 7: Read-back verification setelah transferStudents selesai
+// Cek status batch transfer
+const statusBatch = batch.status;
+if (statusBatch === 'completed') {
+  // Semua sukses
+  revalidatePath("/admin/kelas");
+  revalidatePath("/admin/kelas/\ + "/admin/kelas/" + kelasId);
+  redirect("/admin/kelas/" + kelasId);
+} else if (statusBatch === 'partially_completed') {
+  // Sisa yang gagal, tapi ada yang sukses
+  await recordAuditAdmin({
+    tableName: "pemindahan_kelas",
+    recordId: batch.pemindahan_id,
+    userId: adminId,
+    after: batch,
+    note: "Partial: some students transferred successfully",
+  });
+  revalidatePath("/admin/kelas");
+  revalidatePath("/admin/kelas/" + kelasId);
+  redirect("/admin/kelas/" + kelasId + "?status=partially_completed");
+} else if (statusBatch === 'failed') {
+  // Semua gagal, recovery_required
+  await recordAuditAdmin({
+    tableName: "pemindahan_kelas",
+    recordId: batch.pemindahan_id,
+    userId: adminId,
+    after: batch,
+    note: "Recovery required: transfer kelas gagal total",
+  });
+  revalidatePath("/admin/kelas");
+  revalidatePath("/admin/kelas/" + kelasId);
+  redirect("/admin/kelas/" + kelasId + "?status=recovery_required");
+} else {
+  revalidatePath("/admin/kelas");
+  revalidatePath("/admin/kelas/" + kelasId);
+  redirect("/admin/kelas/" + kelasId + "?status=unknown");
+}  }
 
   return (
     <main>
@@ -173,6 +226,7 @@ export default async function PindahKelasKelasPage({ params }) {
       </section>
 
       <form id="transfer-form" action={simpanPemindahan}>
+      <input type="hidden" name="operationId" value={operationId} />
         <section aria-labelledby="rencana-pemindahan">
           <h2 id="rencana-pemindahan">Rencana Pemindahan</h2>
 

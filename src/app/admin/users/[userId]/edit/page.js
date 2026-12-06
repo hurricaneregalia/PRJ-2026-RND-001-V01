@@ -12,6 +12,8 @@ import { assertKnownFormFields } from "@/lib/server-action-form";
 import { optionalString, requireEmail, requireEnum, requireInteger, requireString } from "@/lib/validation";
 import { ValidationError } from "@/lib/data-errors";
 import { recordAuditUpdate } from "@/repositories/audit-log-repository";
+import { revalidatePath } from "next/cache";
+
 import RoleSelectWithLimit from "@/components/ui/role-select-with-limit";
 
 export const instant = false;
@@ -117,84 +119,16 @@ export default async function EditPenggunaPage({ params }) {
     const after = await updateUser(normalizedUserId, update);
 
     await recordAuditUpdate({
+    revalidatePath("/admin/users");
+
       tableName: "users",
       recordId: normalizedUserId,
       userId: adminId,
       before,
       after,
-      note: "Perubahan pengguna dari halaman admin",
+      note: "Perubahan penggu
+    revalidatePath("/admin/users");
+na dari halaman admin",
     });
 
-    redirect("/admin/users");
-  }
-
-  return (
-    <main>
-      <header>
-        <h1>Edit Pengguna</h1>
-        <p>Ubah informasi akun pengguna.</p>
-        <p>
-          <Link href="/admin">Dashboard</Link> /{" "}
-          <Link href="/admin/users">Manajemen Pengguna</Link> / Edit Pengguna
-        </p>
-      </header>
-
-      <form action={simpanPengguna}>
-        <section>
-          <p>
-            <label htmlFor="name">Nama (wajib)</label>
-            <br />
-            <input
-              id="name"
-              name="name"
-              type="text"
-              defaultValue={user.name}
-              autoComplete="name"
-              required
-            />
-          </p>
-          <p>
-            <label htmlFor="email">Email (wajib)</label>
-            <br />
-            <input
-              id="email"
-              name="email"
-              type="email"
-              defaultValue={user.email}
-              autoComplete="email"
-              required
-            />
-          </p>
-          <p>
-            <label htmlFor="account_status">Status Akun</label>
-            <br />
-            <select
-              id="account_status"
-              name="account_status"
-              defaultValue={user.account_status}
-            >
-              <option value="active">Aktif</option>
-              <option value="inactive">Nonaktif</option>
-            </select>
-          </p>
-          <p>
-            <label htmlFor="no_hp">Nomor WhatsApp</label>
-            <br />
-            <input
-              id="no_hp"
-              name="no_hp"
-              type="tel"
-              defaultValue={user.no_hp}
-              autoComplete="tel"
-            />
-          </p>
-          <RoleSelectWithLimit user={user} />
-        </section>
-
-        <p>
-          <button type="submit">Simpan Perubahan</button>
-        </p>
-      </form>
-    </main>
-  );
-}
+    

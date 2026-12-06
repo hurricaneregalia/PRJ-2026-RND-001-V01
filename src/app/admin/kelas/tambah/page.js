@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 
 import { requireActiveAdmin } from "@/lib/admin-auth";
+import { revalidatePath } from "next/cache";
 import { createKelas } from "@/repositories/kelas-repository";
 import { listKelas } from "@/repositories/kelas-repository";
 import { getUserById, listUsers } from "@/repositories/user-repository";
@@ -48,7 +49,7 @@ export default async function TambahKelasPage({ searchParams }) {
   async function simpanKelas(formData) {
     "use server";
 
-    await requireActiveAdmin();
+    const { adminId } = await requireActiveAdmin();
 
     assertKnownFormFields(
       formData,
@@ -113,6 +114,22 @@ export default async function TambahKelasPage({ searchParams }) {
       status_kelas: statusKelas,
     });
 
+    await recordAuditCreate({
+      tableName: "kelas",
+      recordId: created.kelas_id,
+      userId: adminId,
+      after: {
+        kode_kelas: kodeKelas,
+        nama_kelas: namaKelas,
+        pengajar_id: pengajarId,
+        kapasitas,
+        status_kelas: statusKelas,
+      },
+      note: "Penambahan kelas dari halaman admin",
+    });
+
+    revalidatePath("/admin/kelas");
+    revalidatePath(`/admin/kelas/${created.kelas_id}`);
     redirect("/admin/kelas");
   }
 

@@ -10,6 +10,7 @@ import EntitySelect from "@/components/ui/entity-select";
 import { getJadwalById, updateJadwal, listJadwal } from "@/repositories/jadwal-repository";
 import { HARI, JADWAL_STATUSES } from "@/lib/domain-constants";
 import { recordAuditUpdate } from "@/repositories/audit-log-repository";
+import { revalidatePath } from "next/cache";
 import { getUserById } from "@/repositories/user-repository";
 import { assertRecordId } from "@/lib/id-generator";
 import { ID_PREFIXES } from "@/lib/sheet-schema";
@@ -137,6 +138,8 @@ export default async function EditJadwalPage({ params }) {
       note: "Perubahan jadwal dari halaman admin",
     });
 
+    revalidatePath("/admin/jadwal");
+    revalidatePath(`/admin/jadwal/${jadwalId}`);
     redirect("/admin/jadwal");
   }
 

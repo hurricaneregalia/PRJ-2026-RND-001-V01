@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 
 import { requireActiveAdmin } from "@/lib/admin-auth";
+import { revalidatePath } from "next/cache";
 import BackButton from "@/components/ui/back-button";
 import ClassCapacityLabel from "@/components/ui/class-capacity-label";
 import StatusBadge from "@/components/ui/status-badge";
@@ -170,6 +171,8 @@ export default async function TambahSiswaKelasPage({ params }) {
       });
     }
 
+    revalidatePath("/admin/kelas");
+    revalidatePath(`/admin/kelas/${kelasIdNorm}`);
     redirect(`/admin/kelas/${kelasIdNorm}`);
   }
 

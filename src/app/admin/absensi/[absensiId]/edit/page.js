@@ -19,6 +19,7 @@ import { listKelasSiswaByKelasId } from "@/repositories/kelas-siswa-repository";
 import { getJadwalById } from "@/repositories/jadwal-repository";
 import { KEHADIRAN_STATUSES } from "@/lib/domain-constants";
 import { recordAuditUpdate } from "@/repositories/audit-log-repository";
+import { revalidatePath } from "next/cache";
 import { assertRecordId } from "@/lib/id-generator";
 import { ID_PREFIXES } from "@/lib/sheet-schema";
 import { assertKnownFormFields } from "@/lib/server-action-form";
@@ -60,6 +61,20 @@ export default async function EditAbsensiPage({ params }) {
 
   async function simpanAbsensi(formData) {
     "use server";
+    // Tahap 7: Baca operationId dari form data (UUID dari klien)
+    const operationId = formData.get('operationId');
+    
+    // Tahap 7: Generate operationId untuk absensi
+    const operationId = crypto.randomUUID();
+    
+    // Cek idempotensi sebelum mutasi
+    const { findAuditByIdempotencyKey } = await import(`@/repositories/audit-log-repository`);
+    const existingAudit = await findAuditByIdempotencyKey(operationId);
+    if (existingAudit && existingAudit.aksi === 'update' && existingAudit.data_sesudah) {
+      // Operasi sudah completed, cek read-back sebelum return
+      revalidatePath(`/admin/absensi/${absensiId}`);
+      redirect(`/admin/absensi/${absensiId}`);
+    }
 
     const { adminId } = await requireActiveAdmin();
 
@@ -221,6 +236,15 @@ export default async function EditAbsensiPage({ params }) {
         catatan: item.catatan,
         updated_by: adminId,
       });
+
+      await recordAuditUpdate({
+        tableName: "absensi_detail",
+        recordId: item.absensiDetailId,
+        userId: adminId,
+        before: currentDetail,
+        after: item,
+        note: "Perubahan absensi_detail dari halaman admin",
+      });
     }
 
     await recordAuditUpdate({
@@ -232,7 +256,47 @@ export default async function EditAbsensiPage({ params }) {
       note: "Perubahan absensi dari halaman admin",
     });
 
-    redirect(`/admin/absensi/${absensiId}`);
+    // Tahap 7: Read-back verification setelah mutasi absensi selesai
+    // Baca state aktual dari spreadsheet
+    const currentAbsensi = await readWorksheetRecords('absensi', { absensi_id: absensiId });
+    const absensiTerdapat = currentAbsensi.records.some(
+      (item) => item.record.absensi_id === absensiId,
+    );
+    const currentDetail = await readWorksheetRecords('absensi_detail', { absensi_id: absensiId });
+    const detailTersedia = currentDetail.records.length > 0;
+    
+    if (absensiTerdapat && detailTersedia) {
+      // Semua mutasi domain berhasil
+      revalidatePath("/admin/absensi");
+      revalidatePath(`/admin/absensi/${absensiId}`);
+      redirect(`/admin/absensi/${absensiId}`);
+    } else if (absensiTerdapat) {
+      // Absensi terbuat tapi detail gagal
+      await recordAuditUpdate({
+        tableName: "absensi",
+        recordId: absensiId,
+        userId: adminId,
+        before: {},
+        after: {},
+        note: "Partial write: absensi terbuat tapi detail gagal",
+      });
+      revalidatePath("/admin/absensi");
+      revalidatePath(`/admin/absensi/${absensiId}`);
+      redirect(`/admin/absensi/${absensiId}?status=partial`);
+    } else {
+      // Mutasi gagal total
+      await recordAuditUpdate({
+        tableName: "absensi",
+        recordId: absensiId,
+        userId: adminId,
+        before: {},
+        after: {},
+        note: "Recovery required: mutasi absensi gagal total",
+      });
+      revalidatePath("/admin/absensi");
+      revalidatePath(`/admin/absensi/${absensiId}`);
+      redirect(`/admin/absensi/${absensiId}?status=recovery_required`);
+    };
   }
 
   return (
@@ -270,6 +334,7 @@ export default async function EditAbsensiPage({ params }) {
         <h2>Kehadiran Siswa</h2>
         <FormIsiAbsensiSiswa
           data={siswaList}
+          operationId={operationId}
           action={simpanAbsensi}
           topik={absensi.topik}
         />

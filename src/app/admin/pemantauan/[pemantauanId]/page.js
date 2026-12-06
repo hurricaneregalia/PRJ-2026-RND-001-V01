@@ -20,6 +20,7 @@ import { listRiwayatKontakByPemantauanId } from "@/repositories/riwayat-kontak-r
 import ContactHistoryList from "@/components/ui/contact-history-list";
 import { todayDate } from "@/lib/date-time";
 import { recordAuditUpdate } from "@/repositories/audit-log-repository";
+import { revalidatePath } from "next/cache";
 import FormattedDate from "@/components/ui/formatted-date";
 
 export const instant = false;
@@ -142,6 +143,8 @@ export default async function DetailPemantauanPage({ params }) {
       note: "Penyelesaian pemantauan ketidakhadiran",
     });
 
+    revalidatePath("/admin/pemantauan");
+    revalidatePath(`/admin/pemantauan/${normalizedPemantauanId}`);
     redirect(`/admin/pemantauan/${normalizedPemantauanId}`);
   }
 

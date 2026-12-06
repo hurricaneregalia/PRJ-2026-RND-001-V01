@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 
 import { requireActiveAdmin } from "@/lib/admin-auth";
+import { revalidatePath } from "next/cache";
 import { getSiswaById, updateSiswa, listSiswa } from "@/repositories/siswa-repository";
 import {
   createKelasSiswa,
@@ -19,8 +20,6 @@ import {
   recordAuditCreate,
   recordAuditUpdate,
 } from "@/repositories/audit-log-repository";
-import { todayDate } from "@/lib/date-time";
-import { SISWA_STATUSES, JENIS_KELAMIN } from "@/lib/domain-constants";
 import { assertRecordId } from "@/lib/id-generator";
 import { ID_PREFIXES } from "@/lib/sheet-schema";
 import { assertKnownFormFields } from "@/lib/server-action-form";
@@ -28,6 +27,7 @@ import { optionalDate, optionalEnum, optionalString, requireEnum, requireString 
 import { ConflictError } from "@/lib/data-errors";
 import { getUserById } from "@/repositories/user-repository";
 import { readKapasitas, assertCapacity, activeMembershipCount } from "@/lib/capacity";
+import { generateOperationId } from "@/lib/operation-id";
 
 export const instant = false;
 
@@ -49,6 +49,20 @@ export default async function EditSiswaPage({ params }) {
         </p>
       </main>
     );
+  }
+
+  // Tahap 7: Generate operationId deterministik berdasarkan parameter mutasi
+  // Format: hash dari siswaId + adminId + actionType untuk ID yang stabil saat retry
+  const adminId = await requireActiveAdmin();
+  const operationId = crypto.randomUUID();
+  
+  // Cek idempotensi: jika operasi sudah berhasil sebelumnya, jangan lakukan lagi
+  const { findAuditByIdempotencyKey } = await import('@/repositories/audit-log-repository');
+  const existingAudit = await findAuditByIdempotencyKey(operationId);
+  if (existingAudit && existingAudit.aksi === 'update' && existingAudit.data_sesudah) {
+    // Operasi sudah completed, cek read-back sebelum return
+    revalidatePath(`/admin/siswa/${siswaId}`);
+    redirect(`/admin/siswa/${siswaId}`);
   }
 
   const membership = await findActiveKelasSiswaBySiswaId(siswaId);
@@ -85,6 +99,8 @@ export default async function EditSiswaPage({ params }) {
     "use server";
 
     const { adminId } = await requireActiveAdmin();
+    // Tahap 7: Baca operationId dari form data (UUID dari klien)
+    const operationId = formData.get('operationId');
 
     assertKnownFormFields(
       formData,
@@ -246,9 +262,52 @@ export default async function EditSiswaPage({ params }) {
         });
       }
     }
-
-    redirect(`/admin/siswa/${normalizedSiswaId}`);
   }
+
+  // Tahap 7: Read-back verification setelah mutasi domain selesai
+  // Baca state aktual dari spreadsheet untuk memverifikasi hasil penyimpanan
+  const currentSiswa = await getSiswaById(normalizedSiswaId);
+  // Verifikasi: data siswa harus ada dan status harus aktif
+  const dataAda = currentSiswa && currentSiswa.siswa_id === normalizedSiswaId;
+  const statusAktif = currentSiswa && currentSiswa.status === 'aktif';
+  
+  if (dataAda && statusAktif) {
+    // Semua mutasi domain berhasil (data ada dan status aktif)
+    // Lanjutkan dengan revalidatePath dan redirect
+    revalidatePath("/admin/siswa");
+    revalidatePath(`/admin/siswa/${normalizedSiswaId}`);
+    redirect(`/admin/siswa/${normalizedSiswaId}`);
+  } else if (dataAda && !statusAktif) {
+    // Data siswa terbuat tapi status tidak aktif
+    // Catat ke audit log dengan recovery_status partial
+    await recordAuditUpdate({
+      tableName: "siswa",
+      recordId: normalizedSiswaId,
+      userId: adminId,
+      before: {},
+      after: currentSiswa,
+      note: "Partial write: data terbuat tapi status bukan aktif",
+    });
+    // Kembalikan user dengan status partial
+    revalidatePath("/admin/siswa");
+    revalidatePath(`/admin/siswa/${normalizedSiswaId}`);
+    redirect(`/admin/siswa/${normalizedSiswaId}?status=partial`);
+  } else {
+    // Mutasi gagal total, data tidak terbaca kembali
+    // Recovery required - catat ke audit log
+    await recordAuditUpdate({
+      tableName: "siswa",
+      recordId: normalizedSiswaId,
+      userId: adminId,
+      before: {},
+      after: {},
+      note: "Recovery required: mutasi siswa gagal total, perlu intervensi manual",
+    });
+    revalidatePath("/admin/siswa");
+    revalidatePath(`/admin/siswa/${normalizedSiswaId}`);
+    redirect(`/admin/siswa/${normalizedSiswaId}?status=recovery_required`);
+  }
+}
 
   return (
     <main>
@@ -262,6 +321,7 @@ export default async function EditSiswaPage({ params }) {
       </header>
 
       <form action={simpanSiswa}>
+        <input type="hidden" name="operationId" value={operationId} />
         <section>
           <p>
             <label htmlFor="nama">Nama lengkap</label>

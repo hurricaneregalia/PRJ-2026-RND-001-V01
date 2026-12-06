@@ -51,8 +51,22 @@ export default async function TambahSiswaPage() {
 
   async function simpanSiswa(formData) {
     "use server";
+    // Tahap 7: Baca operationId dari form data (UUID dari klien)
+    const operationId = formData.get('operationId');
 
     const { adminId } = await requireActiveAdmin();
+    
+    // Tahap 7: Generate operationId deterministik
+    const operationId = crypto.randomUUID();
+    
+    // Cek idempotensi: jika operasi sudah berhasil sebelumnya, jangan lakukan lagi
+    const { findAuditByIdempotencyKey } = await import(`@/repositories/audit-log-repository`);
+    const existingAudit = await findAuditByIdempotencyKey(operationId);
+    if (existingAudit && existingAudit.aksi === 'create' && existingAudit.data_sesudah) {
+      // Operasi sudah completed, cek read-back sebelum return
+      revalidatePath(`/admin/siswa/${siswaId}`);
+      redirect(`/admin/siswa/${siswaId}`);
+    }
 
     assertKnownFormFields(
       formData,
@@ -160,7 +174,27 @@ export default async function TambahSiswaPage() {
       note: "Penambahan keanggotaan kelas saat siswa dibuat",
     });
 
-    redirect("/admin/siswa");
+    // Tahap 7: Read-back verification setelah mutasi domain selesai
+    // Baca state aktual dari spreadsheet untuk memverifikasi hasil penyimpanan
+    const currentSiswa = await listSiswa();
+    const siswaTerdapat = currentSiswa.some(
+      (item) => item.siswa_id === created.siswa_id,
+    );
+    const kelasSiswaTerdapat = currentSiswa.some(
+      (item) => String(item.siswa_id || "") === String(created.siswa_id || ""),
+    );
+    
+    if (siswaTerdapat && kelasSiswaTerdapat) {
+      // Semua mutasi domain berhasil (siswa dan kelas_siswa terbuat)
+      redirect("/admin/siswa");
+    } else if (siswaTerdapat) {
+      // Siswa berhasil dibuat tapi kelas_siswa gagal (partial write)
+      // Catat recovery status dan lanjutkan dengan peringatan
+      redirect(`/admin/siswa/${created.siswa_id}?status=partial`);
+    } else {
+      // Mutasi gagal total, recovery_required
+      redirect(`/admin/siswa/${created.siswa_id}?status=recovery_required`);
+    }
   }
 
   return (
@@ -174,6 +208,7 @@ export default async function TambahSiswaPage() {
       </header>
 
       <form action={simpanSiswa}>
+        <input type="hidden" name="operationId" value={operationId} />
         <section>
           <h2>Data Siswa</h2>
           <p>

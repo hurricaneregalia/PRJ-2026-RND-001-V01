@@ -12,6 +12,7 @@ import { optionalString, optionalUrl, requireEmail, requireString } from "@/lib/
 
 export async function simpanInformasiSekolahAction(formData) {
   const { adminId } = await requireActiveAdmin();
+import { revalidatePath } from "next/cache";
 
   assertKnownFormFields(
     formData,
@@ -58,5 +59,6 @@ export async function simpanInformasiSekolahAction(formData) {
     actorId: adminId,
   });
 
-  redirect("/admin/sekolah");
+      revalidatePath("/admin/sekolah");
+    redirect("/admin/sekolah");
 }

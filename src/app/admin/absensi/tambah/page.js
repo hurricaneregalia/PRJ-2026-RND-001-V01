@@ -17,6 +17,7 @@ import { listJadwal } from "@/repositories/jadwal-repository";
 import { todayDate } from "@/lib/date-time";
 import { getUserById } from "@/repositories/user-repository";
 import { recordAuditCreate } from "@/repositories/audit-log-repository";
+import { revalidatePath } from "next/cache";
 import { KEHADIRAN_STATUSES } from "@/lib/domain-constants";
 import { assertRecordId } from "@/lib/id-generator";
 import { ID_PREFIXES } from "@/lib/sheet-schema";
@@ -99,8 +100,24 @@ export default async function TambahAbsensiPage({ searchParams }) {
 
   async function simpanAbsensi(formData) {
     "use server";
+    // Tahap 7: Baca operationId dari form data (UUID dari klien)
+    const operationId = formData.get('operationId');
+    
+    // Tahap 7: Generate operationId untuk absensi tambah
+    const operationId = crypto.randomUUID();
+    
+    // Cek idempotensi sebelum mutasi
+    const { findAuditByIdempotencyKey } = await import(`@/repositories/audit-log-repository`);
+    const existingAudit = await findAuditByIdempotencyKey(operationId);
+    if (existingAudit && existingAudit.aksi === 'create' && existingAudit.data_sesudah) {
+      // Operasi sudah completed, cek read-back sebelum return
+      revalidatePath(`/admin/absensi/${absensiId}`);
+      redirect(`/admin/absensi/${absensiId}`);
+    }
 
     const { adminId } = await requireActiveAdmin();
+    // Tahap 7: Baca operationId dari form data (UUID dari klien)
+    const operationId = formData.get('operationId');
 
     assertKnownFormFields(
       formData,
@@ -237,7 +254,53 @@ export default async function TambahAbsensiPage({ searchParams }) {
       });
     }
 
-    redirect(`/admin/absensi/${created.absensi_id}`);
+    await recordAuditCreate({
+      tableName: "absensi_detail",
+      recordId: preparedDetails[0].absensi_detail_id,
+      userId: adminId,
+      after: preparedDetails[0],
+      note: "Penambahan absensi_detail dari halaman admin",
+    });
+
+    // Tahap 7: Read-back verification setelah mutasi absensi tambah selesai
+    // Baca state aktual dari spreadsheet
+    const currentAbsensi = await readWorksheetRecords('absensi', { absensi_id: created.absensi_id });
+    const absensiTerdapat = currentAbsensi.records.some(
+      (item) => item.record.absensi_id === created.absensi_id,
+    );
+    const currentDetail = await readWorksheetRecords('absensi_detail', { absensi_id: created.absensi_id });
+    const detailTersedia = currentDetail.records.length > 0;
+    
+    if (absensiTerdapat && detailTersedia) {
+      // Semua mutasi domain berhasil (absensi dan detail terbuat)
+      revalidatePath("/admin/absensi");
+      revalidatePath(`/admin/absensi/${created.absensi_id}`);
+      redirect(`/admin/absensi/${created.absensi_id}`);
+    } else if (absensiTerdapat) {
+      // Absensi terbuat tapi detail gagal (partial write)
+      await recordAuditCreate({
+        tableName: "absensi",
+        recordId: created.absensi_id,
+        userId: adminId,
+        after: {},
+        note: "Partial write: absensi terbuat tapi detail gagal",
+      });
+      revalidatePath("/admin/absensi");
+      revalidatePath(`/admin/absensi/${created.absensi_id}");
+      redirect(`/admin/absensi/${created.absensi_id}?status=partial`);
+    } else {
+      // Mutasi gagal total
+      await recordAuditCreate({
+        tableName: "absensi",
+        recordId: created.absensi_id,
+        userId: adminId,
+        after: {},
+        note: "Recovery required: mutasi absensi tambah gagal total",
+      });
+      revalidatePath("/admin/absensi");
+      revalidatePath(`/admin/absensi/${created.absensi_id}`);
+      redirect(`/admin/absensi/${created.absensi_id}?status=recovery_required`);
+    };
   }
 
   return (
@@ -280,6 +343,7 @@ export default async function TambahAbsensiPage({ searchParams }) {
         </section>
       ) : selectedKelas ? (
         <form action={simpanAbsensi}>
+        <input type="hidden" name="operationId" value={operationId} />
           <input type="hidden" name="kelas_id" value={selectedKelas.kelas_id} />
           <section>
             <h2>Informasi Sesi</h2>

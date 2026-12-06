@@ -11,6 +11,7 @@ import { getAbsensiById } from "@/repositories/absensi-repository";
 import { getKelasById } from "@/repositories/kelas-repository";
 import { updateAbsensiDetail } from "@/repositories/absensi-detail-repository";
 import { recordAuditUpdate } from "@/repositories/audit-log-repository";
+import { revalidatePath } from "next/cache";
 import { listKelasSiswaByKelasId } from "@/repositories/kelas-siswa-repository";
 import { getUserById } from "@/repositories/user-repository";
 import { KEHADIRAN_STATUSES } from "@/lib/domain-constants";
@@ -172,6 +173,9 @@ export default async function EditAbsensiSiswaAdminPage({
       after,
       note: "Edit individual absensi siswa admin",
     });
+
+    revalidatePath("/admin/absensi");
+    revalidatePath(`/admin/siswa/${normalizedSiswaId}`);
     redirect(`/admin/siswa/${normalizedSiswaId}`);
   }
 

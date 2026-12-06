@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 
 import { requireActiveAdmin } from "@/lib/admin-auth";
+import { revalidatePath } from "next/cache";
 import StatusBadge from "@/components/ui/status-badge";
 import { getSiswaById } from "@/repositories/siswa-repository";
 import { findActiveKelasSiswaBySiswaId, listKelasSiswa, listKelasSiswaBySiswaId } from "@/repositories/kelas-siswa-repository";
@@ -57,6 +58,8 @@ export default async function PindahKelasSiswaPage({ params }) {
 
   async function simpanPemindahan(formData) {
     "use server";
+    // Tahap 7: Baca operationId dari form data (UUID dari klien)
+    const operationId = formData.get('operationId');
 
     const { adminId } = await requireActiveAdmin();
 
@@ -104,6 +107,16 @@ export default async function PindahKelasSiswaPage({ params }) {
       kelasTujuanId,
       tanggalPemindahan,
       dilakukanOleh: adminId,
+  // Tahap 7: Generate operationId untuk transfer kelas
+  const operationId = crypto.randomUUID();
+  // Cek idempotensi sebelum transfer
+  const { findAuditByIdempotencyKey } = await import(`@/repositories/audit-log-repository`);
+  const existingAudit = await findAuditByIdempotencyKey(operationId);
+  if (existingAudit && existingAudit.aksi === 'admin' && existingAudit.data_sesudah) {
+    // Operasi sudah completed
+    revalidatePath(`/admin/siswa/${siswaId}`);
+    redirect(`/admin/siswa/${siswaId}`);
+  }
       siswaIds: [normalizedSiswaId],
     });
 
@@ -115,7 +128,46 @@ export default async function PindahKelasSiswaPage({ params }) {
       note: "Pemindahan kelas individual",
     });
 
-    redirect(`/admin/siswa/${siswaId}`);
+    // Tahap 7: Read-back verification setelah transferStudents selesai
+    // Cek status batch transfer
+    const statusBatch = batch.status;
+    
+    if (statusBatch === 'completed') {
+      // Semua sukses
+      revalidatePath("/admin/siswa");
+      revalidatePath(`/admin/siswa/${siswaId}`);
+      redirect(`/admin/siswa/${siswaId}`);
+    } else if (statusBatch === 'partially_completed') {
+      // Sisa yang gagal, tapi ada yang sukses
+      // Catat recovery status
+      await recordAuditAdmin({
+        tableName: "pemindahan_kelas",
+        recordId: batch.pemindahan_id,
+        userId: adminId,
+        after: batch,
+        note: "Partial: some students transferred successfully",
+      });
+      revalidatePath("/admin/siswa");
+      revalidatePath(`/admin/siswa/${siswaId}`);
+      redirect(`/admin/siswa/${siswaId}?status=partially_completed`);
+    } else if (statusBatch === 'failed') {
+      // Semua gagal, recovery_required
+      await recordAuditAdmin({
+        tableName: "pemindahan_kelas",
+        recordId: batch.pemindahan_id,
+        userId: adminId,
+        after: batch,
+        note: "Recovery required: transfer siswa gagal total",
+      });
+      revalidatePath("/admin/siswa");
+      revalidatePath(`/admin/siswa/${siswaId}`);
+      redirect(`/admin/siswa/${siswaId}?status=recovery_required`);
+    } else {
+      // Status pending atau unknown
+      revalidatePath("/admin/siswa");
+      revalidatePath(`/admin/siswa/${siswaId}`);
+      redirect(`/admin/siswa/${siswaId}?status=unknown`);
+    };
   }
 
   return (
@@ -153,6 +205,7 @@ export default async function PindahKelasSiswaPage({ params }) {
       <section>
         <h2>Rencana Pemindahan</h2>
         <form id="transfer-form" action={simpanPemindahan}>
+        <input type="hidden" name="operationId" value={operationId} />
           <p>
             <label htmlFor="kelas_tujuan_id">Kelas Tujuan</label>
             <br />

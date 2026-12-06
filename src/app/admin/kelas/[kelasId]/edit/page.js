@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 
 import { requireActiveAdmin } from "@/lib/admin-auth";
+import { revalidatePath } from "next/cache";
 import { getKelasById, listKelas, updateKelas } from "@/repositories/kelas-repository";
 import { getUserById, listUsers } from "@/repositories/user-repository";
 import EntitySelect from "@/components/ui/entity-select";
@@ -65,7 +66,7 @@ export default async function EditKelasPage({ params }) {
   async function simpanKelas(formData) {
     "use server";
 
-    await requireActiveAdmin();
+    const { adminId } = await requireActiveAdmin();
 
     assertKnownFormFields(
       formData,
@@ -151,6 +152,29 @@ export default async function EditKelasPage({ params }) {
       status_kelas: statusKelas,
     });
 
+    await recordAuditUpdate({
+      tableName: "kelas",
+      recordId: normalizedKelasId,
+      userId: adminId,
+      before: {
+        kode_kelas: currentKelas.kode_kelas,
+        nama_kelas: currentKelas.nama_kelas,
+        pengajar_id: currentKelas.pengajar_id,
+        kapasitas: currentKelas.kapasitas,
+        status_kelas: currentKelas.status_kelas,
+      },
+      after: {
+        kode_kelas: kodeKelas,
+        nama_kelas: namaKelas,
+        pengajar_id: pengajarId,
+        kapasitas,
+        status_kelas: statusKelas,
+      },
+      note: "Perubahan kelas dari halaman admin",
+    });
+
+    revalidatePath("/admin/kelas");
+    revalidatePath(`/admin/kelas/${kelasId}`);
     redirect(`/admin/kelas/${kelasId}`);
   }
 

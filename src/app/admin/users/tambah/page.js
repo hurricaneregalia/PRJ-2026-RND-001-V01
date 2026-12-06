@@ -8,6 +8,7 @@ import { assertKnownFormFields } from "@/lib/server-action-form";
 import { ValidationError } from "@/lib/data-errors";
 import { createUser, listUsers } from "@/repositories/user-repository";
 import { recordAuditCreate } from "@/repositories/audit-log-repository";
+import { revalidatePath } from "next/cache";
 import RequiredFieldsForm from "@/components/ui/required-fields-form";
 import RoleSelectWithLimit from "@/components/ui/role-select-with-limit";
 
@@ -85,6 +86,7 @@ export default function TambahPenggunaPage() {
       note: "Penambahan pengguna dari halaman admin",
     });
 
+    revalidatePath("/admin/users");
     redirect("/admin/users");
   }
 
