@@ -20,6 +20,7 @@ import { ID_PREFIXES } from "@/lib/sheet-schema";
 import { ValidationError, ConflictError } from "@/lib/data-errors";
 import { listSiswa } from "@/repositories/siswa-repository";
 import { todayDate } from "@/lib/date-time";
+import { readKapasitas, assertCapacity, activeMembershipCount } from "@/lib/capacity";
 
 export const instant = false;
 
@@ -123,21 +124,16 @@ export default async function TambahSiswaKelasPage({ params }) {
     const semuaMembership = await listKelasSiswa();
     const semuaSiswa = await listSiswa();
     const siswaById = new Map(semuaSiswa.map((item) => [item.siswa_id, item]));
-    const activeMemberships = semuaMembership.filter((item) => item.status_keanggotaan === "aktif");
-    const terisi = activeMemberships.filter((item) => item.kelas_id === kelasIdNorm).length;
-    const kapasitas = kelasTujuan.kapasitas;
-
-    if (!Number.isInteger(kapasitas) || kapasitas < 0) {
-      throw new ConflictError("kelas.kapasitas must be an integer >= 0", { field: "kapasitas" });
-    }
+    const kapasitas = readKapasitas(kelasTujuan, 'kelas.kapasitas');
 
     const n = uniqueSelectedIds.length;
 
-    if (terisi + n > kapasitas) {
-      throw new ConflictError(`terisi + n must be <= kapasitas (${terisi} + ${n} > ${kapasitas})`, {
-        field: "kapasitas",
-      });
-    }
+    assertCapacity({
+      activeCount: activeMembershipCount(semuaMembership, kelasIdNorm, semuaSiswa),
+      adding: n,
+      kapasitas,
+      field: 'kelas.kapasitas',
+    });
 
     for (const siswaId of uniqueSelectedIds) {
       const siswa = siswaById.get(siswaId);

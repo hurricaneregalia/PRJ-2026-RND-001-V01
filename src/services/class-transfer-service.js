@@ -15,7 +15,7 @@ import { ConflictError, NotFoundError, ValidationError } from '@/lib/data-errors
 import { assertRecordId } from '@/lib/id-generator';
 import { ID_PREFIXES } from '@/lib/sheet-schema';
 import { requireDate } from '@/lib/validation';
-import { assertCapacity, readKapasitas } from '@/lib/capacity';
+import { assertCapacity, readKapasitas, activeMembershipCount } from '@/lib/capacity';
 
 function requireKelasId(value, field) {
   if (value === undefined || value === null || String(value).trim() === '') {
@@ -110,7 +110,14 @@ export async function transferStudents({
 
   const sourceMemberships = await listKelasSiswaByKelasId(kelasAsalIdNorm);
   const targetMemberships = await listKelasSiswaByKelasId(kelasTujuanIdNorm);
-  const targetActive = targetMemberships.filter((item) => item.status_keanggotaan === 'aktif');
+  const semuaMembership = await listKelasSiswa();
+  const semuaSiswa = await listSiswa();
+  const siswaById = new Map(semuaSiswa.map((item) => [item.siswa_id, item]));
+  const targetActive = activeMembershipCount(
+    targetMemberships,
+    kelasTujuanIdNorm,
+    semuaSiswa,
+  );
 
   for (const siswaId of uniqueSiswaIds) {
     const siswa = await getSiswaById(siswaId);

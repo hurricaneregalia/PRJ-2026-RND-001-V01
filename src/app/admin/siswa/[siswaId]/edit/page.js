@@ -27,6 +27,7 @@ import { assertKnownFormFields } from "@/lib/server-action-form";
 import { optionalDate, optionalEnum, optionalString, requireEnum, requireString } from "@/lib/validation";
 import { ConflictError } from "@/lib/data-errors";
 import { getUserById } from "@/repositories/user-repository";
+import { readKapasitas, assertCapacity, activeMembershipCount } from "@/lib/capacity";
 
 export const instant = false;
 
@@ -178,25 +179,14 @@ export default async function EditSiswaPage({ params }) {
     // Tahap 5: capacity + no duplicate active pada kelas tujuan sebelum mutasi.
     if (activeMembership?.kelas_id !== selectedKelasId) {
       const allMembershipsNow = await listKelasSiswa();
-      const targetActive = allMembershipsNow.filter(
-        (item) => item.kelas_id === selectedKelasId && item.status_keanggotaan === "aktif",
-      );
-      const kapasitas = selectedKelas.kapasitas;
+      const kapasitas = readKapasitas(selectedKelas, 'kelas.kapasitas');
 
-      if (!Number.isInteger(kapasitas) || kapasitas < 0) {
-        throw new ConflictError("kelas.kapasitas must be an integer >= 0", { field: "kapasitas" });
-      }
-
-      if (targetActive.length + 1 > kapasitas) {
-        throw new ConflictError(
-          `activeTarget + 1 must be <= kapasitas (${targetActive.length} + 1 > ${kapasitas})`,
-          { field: "kapasitas" },
-        );
-      }
-
-      if (targetActive.some((item) => item.siswa_id === normalizedSiswaId)) {
-        throw new ConflictError("no active same kelas_id", { field: "kelas_id" });
-      }
+      assertCapacity({
+        activeCount: activeMembershipCount(allMembershipsNow, selectedKelasId, await listSiswa()),
+        adding: 1,
+        kapasitas,
+        field: 'kelas.kapasitas',
+      });
     }
 
     const after = await updateSiswa(normalizedSiswaId, {

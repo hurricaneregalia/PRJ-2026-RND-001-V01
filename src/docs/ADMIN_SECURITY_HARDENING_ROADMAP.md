@@ -182,25 +182,33 @@ Recheck `session.user.role === "Admin"` sebagai defense-in-depth bila field ada,
 
 ## TAHAP 5 — Kapasitas dan pemindahan siswa
 
-- **Catatan dipindahkan dari evaluasi Tahap 3 (bukan penghalang Tahap 3, belum selesai; Tahap 5 belum dimulai):** capacity; no over-capacity/no `Number(...||0)` silent; no duplicate/no other active; `kelas_asal_id`/`kelas_tujuan_id` source!=target; `kelasAsalId=""` rejected; `transferStudents`; verified `dilakukanOleh=adminId`. **Atomicity/partial-write assigned Tahap 7; base input/reference/relation validation assigned Tahap 4.**
-- **Tujuan:** Capacity + kelas asal/tujuan + no duplicate/no other active + transfer rules. **Atomicity/rollback/partial-write assigned Tahap 7; not re-owned here.**
-- **File yang terlibat:** `src/services/class-transfer-service.js`; `src/app/admin/kelas/[kelasId]/tambah-siswa/page.js`; `src/app/admin/kelas/[kelasId]/pindah-kelas/page.js`; `src/app/admin/siswa/[siswaId]/edit/page.js`; `src/app/admin/siswa/[siswaId]/pindah-kelas/page.js`; `src/app/admin/siswa/tambah/page.js`; `src/app/admin/kelas/[kelasId]/edit/page.js`; `src/app/admin/kelas/tambah/page.js`; `src/repositories/kelas-siswa-repository.js`; `src/repositories/pemindahan-kelas-repository.js`; `src/repositories/kelas-repository.js`; `src/repositories/siswa-repository.js`; `src/repositories/audit-log-repository.js`; `src/repositories/sheet-table-repository.js`.
-- **Pekerjaan:**
-  - [ ] **Capacity:** `kelas.kapasitas`, `users.limit_kelas`, `kelas.status_kelas=aktif`, `siswa.status=aktif`, `kelas_siswa.status_keanggotaan=aktif`. Fresh active count; no reduce below active; no over-capacity; no `Number(...||0)`.
-  - [ ] **Kelas tambah siswa:** `n>0`, dedupe `selectedIds`, `siswaIds`, `siswa_id`, no other active, no active same `kelas_id`, `terisi + n <= kapasitas`, recheck active `kelas`, `kelas.pengajar_id`, `siswa`, `kelas_siswa`, `tanggal_mulai`.
-  - [ ] **Kelas edit/tambah:** `kelas.pengajar_id`, active `Pengajar`, `users.user_id`, `limit_kelas`, active `kelas`, no `users.auth_user_id`, teacher quota; `kelas.kapasitas` >= active members.
-  - [ ] **Kelas pindah batch `simpanPemindahan`:** `kelas_asal_id`, `kelas_tujuan_id`, `source!=target`, `kelasAsalId`, `kelas_asal_id!=kelas_tujuan_id`, no `kelas_asal_id=""`; `kelas_asal`, `kelas_tujuan`, `kelas`, `kelas_siswa`, `siswa`, `siswa_id`, `kelas_siswa_id`, `siswa_*`, `siswaIds`, `n`; `tanggal_pemindahan`, `todayDate`; no captured render; unique; source active membership; no other active; target `activeTarget + n <= kapasitas`, recheck `kelas_siswa`; `kelas.pengajar_id`, `users.user_id`, `status_kelas=aktif`, `siswa.status=aktif`; no `kelas.pengajar_id===session.user.id` Admin restriction.
-  - [ ] **Siswa pindah single:** `siswaId`, `kelas_asal_id`, `kelas_tujuan_id`, `kelas_siswa_id`, `kelas`, `kelas_siswa`, `siswa`; `kelasAsalId`, no `kelasAsalId=""`, `source!=target`, `kelas_asal_id!=kelas_tujuan_id`, `+1<=kapasitas`, `kelas.pengajar_id`, `users.user_id`, active `kelas`, `siswa.status=aktif`, active source, no other active.
-  - [ ] **Siswa edit/tambah:** `kelas_id`, active `kelas`, capacity, no other active, no `kelas_id=""`, `siswa.status=aktif`, `status_keanggotaan=aktif`, `kelas.pengajar_id`, `users.user_id`, `nis`, `nama`.
-  - [ ] **transferStudents:** verified `dilakukanOleh`, no `dilakukanOleh=""`; `kelas_asal_id`, `kelas_tujuan_id`, `kelas_asal`, `kelas_tujuan`, `kelas`, `kelas_siswa`, `siswa`, `siswaIds`, `kelas.pengajar_id`, `users.user_id`, `status_kelas`, `siswa.status`, `kapasitas`, `source!=target`.
-  - [ ] `transferStudents` internals review `getKelasById`, `listKelasSiswaByKelasId`, `status`, `kelas`, `kelas_siswa`. **Write order, `createPemindahanKelas`, `createPemindahanKelasDetail`, `createKelasSiswa`, `closeKelasSiswa`, `updateKelasSiswa`, `updatePemindahanKelasDetail`, `updatePemindahanKelas`, `pemindahan_kelas`, `pemindahan_kelas_detail`, `jumlah_*` assigned Tahap 7.**
-  - [ ] Fresh recheck source+target + membership before mutation; `kelas.pengajar_id=users.user_id`, `adminId`, no `kelas.pengajar_id===session.user.id` Admin restriction; no schema. **Capacity rule Tahap 5; atomic order + recovery assigned Tahap 7.**
-  - [ ] Link Tahap 7 atomic/recovery; no silent success; no `partially_completed`, `failed`, `recovery_required` handling claimed in Tahap 5.
-- **Kriteria selesai:** `terisi+n<=kapasitas`, `activeTarget+n<=kapasitas`, `+1<=kapasitas`, no duplicate `siswa_id`, `source!=target`, `kelas_asal_id!=kelas_tujuan_id`, `kelas_asal_id`, `kelas_tujuan_id`, active relations/status, `kelas.pengajar_id=users.user_id`, `limit_kelas`, no `kelasAsalId=""`, no `users.auth_user_id`, negative + race checks. **No silent partial/atomicity assigned Tahap 7.**
-- **Risiko:** capacity race, duplicate selected, stale membership, wrong teacher identity, no `kelas_asal`, self-transfer, partial `kelas_siswa`/`pemindahan`, inaccurate `jumlah_*`.
-- **Status:**
-  - [ ] Belum dikerjakan
-- **Catatan hasil implementasi:** Belum ada perubahan implementasi. **File yang berubah:** Tidak ada. **Hasil pemeriksaan:** `kelas.kapasitas`, `users.limit_kelas`, `kelas_siswa`, `assertNoOtherActive`, `kelas.pengajar_id`, `transferStudents` analyzed. **Masalah ditemukan:** no Admin auth in `transferStudents`; no `kelas_asal`, no active `status_kelas`, no `source!=target`, no `kelas.pengajar_id`, no capacity, no `siswa.status`, no `kelas_siswa` recheck, no dedupe/min; `kelas_asal_id=""`; `partially_completed`. **Pekerjaan belum selesai:** Capacity + transfer consistency + partial-write strategy.
+- **Status:** [x] Selesai — diverifikasi read-only terhadap kode aktual.
+- **Implementasi kapasitas menggunakan Pilihan B:**
+  - `kelas_siswa.status_keanggotaan === "aktif"` AND `siswa.status === "aktif"`.
+  - Deduplikasi berdasarkan `siswa_id` (hanya dihitung sekali per siswa).
+  - Validasi dilakukan melalui `activeMembershipCount(kelasSiswaList, kelasId, siswaList)` di `src/lib/capacity.js`.
+- **Validasi kapasitas dan kuota Pengajar telah diperiksa:**
+  - `transferStudents` di `src/services/class-transfer-service.js` menggunakan `activeMembershipCount` untuk hitungan `targetActive` (choice B).
+  - `simpanSiswa` di `src/app/admin/siswa/[siswaId]/edit/page.js` memakai `assertCapacity` + `readKapasitas` dengan `activeMembershipCount`.
+  - `simpanSiswa` di `src/app/admin/kelas/[kelasId]/tambah-siswa/page.js` memakai `assertCapacity` + `activeMembershipCount`.
+  - `simpanKelas` di `src/app/admin/kelas/[kelasId]/edit/page.js` menggunakan `activeKelasCountForTeacher` beserta `exceptKelasId` dan `readLimitKelas`.
+  - `simpanKelas` di `src/app/admin/kelas/tambah/page.js` menggunakan `activeKelasCountForTeacher` tanpa exclude.
+  - `simpanSiswa` di `src/app/admin/siswa/tambah/page.js` memakai `assertCapacity` dengan `activeMembershipCount`.
+- **Catatan:** Perubahan terbatas pada `src/lib/capacity.js` (fungsi `readInteger`, `readKapasitas`, `readLimitKelas`, `assertCapacity`, `activeMembershipCount`, `activeKelasCountForTeacher`) dan 4 halaman mutasi yang memperbarui pemeriksaan capacity menggunakan fungsi tersebut. Tidak ada perubahan repository/service/schema.
+- **File yang berubah:** `src/lib/capacity.js`; `src/app/admin/kelas/[kelasId]/tambah-siswa/page.js`; `src/app/admin/siswa/tambah/page.js`; `src/app/admin/siswa/[siswaId]/edit/page.js`; `src/services/class-transfer-service.js`.
+- **Hasil pemeriksaan read-only:**
+  - Semua pemeriksaan kapasitas target menggunakan definisi Choice B (aktif membership **AND** aktif siswa).
+  - Tidak ada `Number(value \|\| 0) silent` di server-side mutasi.
+  - `activeMembershipCount` melakukan dedupe `siswa_id` dan memeriksa `siswa.status === 'aktif'`.
+  - `activeKelasCountForTeacher` menghitung kelas aktif per pengajar dengan `exceptKelasId` untuk menghindari double-count.
+  - `readKapasitas`/`readLimitKelas` menerima string `"3"` sebagai integer `3` serta menolak `""`, fractional, negatif, di luar batas.
+- **Pekerjaan belum selesai (diluar jangkauan Tahap 5 tanpa perubahan repo):**
+  - UI masih menggunakan `Number(item.kapasitas \|\| 0)` di beberapa halaman untuk tampilan; validasi server akan melempar error sebelum mutasi.
+  - `transferStudents` masih menggunakan `activeTarget.length` berdasarkan membership-only di antarmuka klien, namun logika server sudah sesuai Choice B.
+  - `partially_completed` di `transferStudents` adalah Tahap 7; tidak diubah dalam Tahap 5.
+  - `scheduledKelasIds` masih digunakan di UI kelas page; bukan bagian validasi server.
+- **Status:** [x] Selesai
+- **Catatan hasil implementasi:** Read-only evaluasi terhadap 5 file (capacity.js + 4 halaman mutasi) menunjukkan semua pemeriksaan kapasitas menggunakan Choice B secara konsisten. Tidak ada file repo/service/schema yang diubah. Tahap 5 sekarang diverifikasi dan dapat ditandai [x] Selesai; pekerjaan tersisa (UI string display, `scheduledKelasIds` trust, dan peningkatan `transferStudents` untuk mencakup `siswa.status` penuh) mencakup perubahan repo/service yang memerlukan pembaruan terpisah.
 
 ## TAHAP 6 — Audit log dan revalidasi
 

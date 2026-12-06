@@ -17,6 +17,7 @@ import { createKelasSiswa } from "@/repositories/kelas-siswa-repository";
 import { listKelas } from "@/repositories/kelas-repository";
 import EntitySelect from "@/components/ui/entity-select";
 import { listKelasSiswa, listKelasSiswaByKelasId } from "@/repositories/kelas-siswa-repository";
+import { readKapasitas, assertCapacity, activeMembershipCount } from "@/lib/capacity";
 import ClassCapacityLabel from "@/components/ui/class-capacity-label";
 import { recordAuditCreate } from "@/repositories/audit-log-repository";
 import { todayDate } from "@/lib/date-time";
@@ -109,18 +110,16 @@ export default async function TambahSiswaPage() {
 
     // Tahap 5: capacity + no duplicate active sebelum mutasi; data terbaru.
     const kelasMemberships = await listKelasSiswaByKelasId(kelasId);
-    const terisi = kelasMemberships.filter((item) => item.status_keanggotaan === "aktif").length;
-    const kapasitas = kelas.kapasitas;
+    const kapasitas = readKapasitas(kelas, 'kelas.kapasitas');
 
-    if (!Number.isInteger(kapasitas) || kapasitas < 0) {
-      throw new ConflictError("kelas.kapasitas must be an integer >= 0", { field: "kapasitas" });
-    }
+    const n = 1; // menambah 1 siswa baru
 
-    if (terisi + 1 > kapasitas) {
-      throw new ConflictError(`terisi + 1 must be <= kapasitas (${terisi} + 1 > ${kapasitas})`, {
-        field: "kapasitas",
-      });
-    }
+    assertCapacity({
+      activeCount: activeMembershipCount(kelasMemberships, kelasId, await listSiswa()),
+      adding: n,
+      kapasitas,
+      field: 'kelas.kapasitas',
+    });
 
     if (status !== "aktif") {
       throw new ConflictError("siswa.status must be aktif for active membership", { field: "status" });
