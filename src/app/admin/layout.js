@@ -27,6 +27,9 @@ import {
 } from "react-icons/fa6";
 import { BiMenu } from "react-icons/bi";
 import ThemeController from "@/components/ui/theme-controller";
+import SidebarMenu from "@/components/ui/sidebar-menu";
+import SpeedDials from "@/components/ui/speed-dials";
+import ProfilDropdown from "@/components/ui/profil-dropdown";
 
 const DEFAULT_LOGO = "/images/logo-sekolah.svg";
 
@@ -116,7 +119,7 @@ export default async function AdminLayout({ children }) {
         />
         <div className="drawer-content">
           {/* Navbar */}
-          <nav className="navbar w-full bg-base-300">
+          <nav className="navbar w-full text-primary-content bg-primary">
             <div className="flex-1 flex items-center gap-2">
               <label
                 htmlFor="my-drawer-4"
@@ -140,44 +143,16 @@ export default async function AdminLayout({ children }) {
             <div className="flex gap-2 items-center">
               <ThemeController />
               <span className="sm:block hidden">{dbUser?.name || user.id}</span>
-              <div className="dropdown dropdown-end">
-                <div
-                  tabIndex={0}
-                  role="button"
-                  className="btn btn-ghost btn-circle avatar"
-                >
-                  <div className="w-10 rounded-full flex items-center justify-center ">
-                    <AvatarImage
-                      src={dbUser?.photo_url}
-                      alt={dbUser?.name || user.id}
-                      size={32}
-                      priority={true}
-                    />
-                  </div>
-                </div>
-                <ul
-                  tabIndex={-1}
-                  className="menu dropdown-content bg-base-100 rounded-box z-1 mt-3 w-52 p-2 shadow"
-                >
-                  <li className="font-bold sm:hidden block px-3 my-5">
-                    {dbUser?.name || user.id}
-                  </li>
-                  {userMenus.map((menu, index) => (
-                    <li key={index}>
-                      <Link href={menu.href}>
-                        <span className="is-drawer-close:hidden">
-                          {menu.title}
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                  <li>
-                    <form action={logout}>
-                      <button type="submit">Logout</button>
-                    </form>
-                  </li>
-                </ul>{" "}
-              </div>
+              <ProfilDropdown
+                logoutBtn={
+                  <form action={logout}>
+                    <button type="submit">Logout</button>
+                  </form>
+                }
+                dbUser={dbUser}
+                user={user}
+                userMenus={userMenus}
+              />
             </div>
           </nav>
           {/* Page content here */}
@@ -201,87 +176,13 @@ export default async function AdminLayout({ children }) {
           <div className="flex min-h-full flex-col items-start bg-base-200 is-drawer-close:w-14 is-drawer-open:w-64">
             {/* Sidebar content here */}
             <div className="w-full grid-cols-1 grid gap-2">
-              <ul className="menu w-full grow grid-cols-1 gap-1">
-                {menus.map((menu, index) => (
-                  <li key={index}>
-                    <Link
-                      href={menu.href}
-                      className="is-drawer-close:tooltip is-drawer-close:tooltip-right bg-base-100 flex items-center gap-2"
-                      data-tip={menu.title}
-                    >
-                      <span>{menu.icon}</span>
-
-                      <span className="is-drawer-close:hidden">
-                        {menu.title}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>{" "}
-              <ul className="menu w-full grow grid-cols-1 gap-1">
-                {secondaryMenus.map((menu, index) => (
-                  <li key={index}>
-                    <Link
-                      href={menu.href}
-                      className="is-drawer-close:tooltip is-drawer-close:tooltip-right bg-base-100 flex items-center gap-2"
-                      data-tip={menu.title}
-                    >
-                      <span>{menu.icon}</span>
-
-                      <span className="is-drawer-close:hidden">
-                        {menu.title}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+              <SidebarMenu menus={menus} />
+              <SidebarMenu menus={secondaryMenus} />
             </div>
           </div>
         </div>
       </div>
-      <div className="lg:hidden block">
-        <div className="fab ">
-          {/* a focusable div with tabIndex is necessary to work on all browsers. role="button" is necessary for accessibility */}
-          <div
-            tabIndex={0}
-            role="button"
-            className="btn btn-lg btn-circle btn-primary"
-          >
-            <BiMenu />
-          </div>
-
-          {/* close button should not be focusable so it can close the FAB when clicked. It's just a visual placeholder */}
-          <div className="fab-close">
-            Close <span className="btn btn-circle btn-lg btn-error">✕</span>
-          </div>
-
-          {menus.map((menu, index) => (
-            <div key={index}>
-              <Link
-                href={menu.href}
-                className="btn cursor-pointer"
-                data-tip={menu.title}
-              >
-                <span className="is-drawer-close:hidden">{menu.title}</span>
-                <span>{menu.icon}</span>
-              </Link>
-            </div>
-          ))}
-          <hr className="my-2.5" />
-          {secondaryMenus.map((menu, index) => (
-            <div key={index}>
-              <Link
-                href={menu.href}
-                className="btn cursor-pointer"
-                data-tip={menu.title}
-              >
-                <span className="is-drawer-close:hidden">{menu.title}</span>
-                <span>{menu.icon}</span>
-              </Link>
-            </div>
-          ))}
-        </div>
-      </div>
+      <SpeedDials menus={menus} secondaryMenus={secondaryMenus} />
     </>
   );
 }
