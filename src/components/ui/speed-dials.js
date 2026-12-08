@@ -1,5 +1,20 @@
+"use client";
+
 import Link from "next/link";
 import { BiMenu } from "react-icons/bi";
+
+function closeSpeedDial(event) {
+  const fab = event.currentTarget.closest(".fab");
+  const activeElement = document.activeElement;
+
+  if (
+    fab &&
+    activeElement instanceof HTMLElement &&
+    fab.contains(activeElement)
+  ) {
+    activeElement.blur();
+  }
+}
 
 export default function SpeedDials({ menus = [], secondaryMenus = [] }) {
   return (
@@ -14,15 +29,16 @@ export default function SpeedDials({ menus = [], secondaryMenus = [] }) {
         </div>
 
         <div className="fab-close">
-          Close <span className="btn btn-circle btn-lg btn-error">✕</span>
+          <span className="btn btn-circle btn-lg btn-error">✕</span>
         </div>
 
         {menus.map((menu, index) => (
           <div key={index}>
             <Link
               href={menu.href}
-              className="btn cursor-pointer bg-primary text-primary-content border-none"
+              className="btn cursor-pointer text-primary bg-primary-content border-none"
               data-tip={menu.title}
+              onClick={closeSpeedDial}
             >
               <span className="is-drawer-close:hidden">{menu.title}</span>
               <span>{menu.icon}</span>
@@ -36,8 +52,9 @@ export default function SpeedDials({ menus = [], secondaryMenus = [] }) {
           <div key={index}>
             <Link
               href={menu.href}
-              className="btn cursor-pointer bg-primary text-primary-content border-none"
+              className="btn cursor-pointer text-primary bg-primary-content border-none"
               data-tip={menu.title}
+              onClick={closeSpeedDial}
             >
               <span className="is-drawer-close:hidden">{menu.title}</span>
               <span>{menu.icon}</span>

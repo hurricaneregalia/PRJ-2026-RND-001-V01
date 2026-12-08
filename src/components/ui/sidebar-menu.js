@@ -7,7 +7,7 @@ export default function SidebarMenu({ menus = [] }) {
         <li key={index}>
           <Link
             href={menu.href}
-            className="is-drawer-close:tooltip is-drawer-close:tooltip-right bg-base-100 flex items-center gap-2"
+            className="is-drawer-close:tooltip is-drawer-close:tooltip-right bg-base-100 py-3 hover:bg-primary hover:text-primary-content flex items-center gap-2"
             data-tip={menu.title}
           >
             <span>{menu.icon}</span>

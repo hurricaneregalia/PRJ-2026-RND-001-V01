@@ -1,9 +1,9 @@
 import React from "react";
-import { LuMoon } from "react-icons/lu";
+import { FiMoon } from "react-icons/fi";
 import { MdOutlineWbSunny } from "react-icons/md";
 
 export default function ThemeController({
-  size = 9,
+  size = 10,
   themeName = "pastel-dark",
 }) {
   return (
@@ -12,12 +12,10 @@ export default function ThemeController({
       <input type="checkbox" className="theme-controller" value={themeName} />
 
       {/* sun icon */}
-      <MdOutlineWbSunny
-        className={`swap-off h-${size} w-${size} fill-current`}
-      />
+      <MdOutlineWbSunny className={`swap-off  text-2xl shrink-0`} />
 
       {/* moon icon */}
-      <LuMoon className={`swap-on h-${size} w-${size} fill-current`} />
+      <FiMoon className={`swap-on text-2xl shrink-0`} />
     </label>
   );
 }

@@ -1,6 +1,5 @@
 import Link from "next/link";
 import AvatarImage from "./avatar-image";
-import LogoutBtn from "./logout-btn";
 
 export default function ProfilDropdown({
   dbUser,

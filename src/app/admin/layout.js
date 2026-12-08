@@ -14,9 +14,7 @@ import { getUserById } from "@/repositories/user-repository";
 
 import { getInformasiSekolah } from "@/services/sekolah-service";
 
-import AvatarImage from "@/components/ui/avatar-image";
 import { FaCalendarAlt, FaHome } from "react-icons/fa";
-import { IoMdSettings } from "react-icons/io";
 import {
   FaChalkboard,
   FaClipboardCheck,
@@ -25,11 +23,11 @@ import {
   FaUser,
   FaUsers,
 } from "react-icons/fa6";
-import { BiMenu } from "react-icons/bi";
 import ThemeController from "@/components/ui/theme-controller";
 import SidebarMenu from "@/components/ui/sidebar-menu";
 import SpeedDials from "@/components/ui/speed-dials";
 import ProfilDropdown from "@/components/ui/profil-dropdown";
+import Breadcrumbs from "@/components/ui/breadcrumbs";
 
 const DEFAULT_LOGO = "/images/logo-sekolah.svg";
 
@@ -110,7 +108,7 @@ export default async function AdminLayout({ children }) {
     },
   ];
   return (
-    <>
+    <div className="bg-primary">
       <div className="drawer lg:drawer-open">
         <input
           id="my-drawer-4"
@@ -156,8 +154,8 @@ export default async function AdminLayout({ children }) {
             </div>
           </nav>
           {/* Page content here */}
-          <div className="p-4 ">
-            {" "}
+          <div>
+            <Breadcrumbs />
             {children}
             <hr className="my-5" />
             <footer>
@@ -183,6 +181,6 @@ export default async function AdminLayout({ children }) {
         </div>
       </div>
       <SpeedDials menus={menus} secondaryMenus={secondaryMenus} />
-    </>
+    </div>
   );
 }

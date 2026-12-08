@@ -21,6 +21,11 @@ import DaftarKelas from "@/components/ui/daftar-kelas";
 import DaftarPengajar from "@/components/ui/daftar-pengajar";
 import JadwalKelas from "@/components/ui/jadwal-kelas";
 import AbsensiDataPemantauanSiswa from "@/components/ui/absensi-data-pemantauan-siswa";
+import GrafikAdminDashboard from "@/components/ui/grafik-admin-dashboard";
+import Breadcrumb from "@/components/layout/breadcrumb";
+import Breadcrumbs from "@/components/ui/breadcrumbs";
+import StatistikAdminDashboard from "@/components/ui/statistik-admin-dashboard";
+import StatistikDataPengajar from "@/components/ui/statistik-data-pengajar";
 
 export const instant = false;
 
@@ -193,6 +198,7 @@ export default async function AdminDashboardPage() {
     return {
       user_id: item.user_id,
       nama_pengajar: item.name,
+      photo_url: item.photo_url,
       jenis_kelamin: item.jenis_kelamin,
       limit_kelas: limitKelas,
       jumlah_kelas: jumlahKelas,
@@ -263,81 +269,74 @@ export default async function AdminDashboardPage() {
 
   return (
     <main>
-      <header>
-        <h1>Dashboard</h1>
+      <header className=" mb-5 mt-1 px-4">
+        <h1 className=" font-bold">Dashboard</h1>
       </header>
-      <section>
-        <h2>Grafik Absensi Siswa</h2>
-        {detailFinal.length === 0 ? (
-          <p>Belum ada data absensi.</p>
-        ) : (
-          <ul>
-            <li>Hadir: {persentaseByStatus.hadir}%</li>
-            <li>Izin: {persentaseByStatus.izin}%</li>
-            <li>Sakit: {persentaseByStatus.sakit}%</li>
-            <li>Alfa: {persentaseByStatus.alfa}%</li>
-          </ul>
-        )}
-      </section>
-      <section>
-        <h2>Statistik Utama</h2>
-        <ul>
-          <li>Total Siswa: {siswa.length}</li>
-          <li>Total Pengajar: {teachers.length}</li>
-          <li>Tingkat Kehadiran Hari Ini: {persentaseHariIni}%</li>
-        </ul>
-        <ul>
-          <li>Total Kelas: {kelas.length}</li>
-          <li>Kelas Terjadwal: {kelas.length - kelasTanpaJadwalData.length}</li>
-          <li>
-            Kelas Belum Terjadwal:{" "}
-            {kelas.length - kelas.length + kelasTanpaJadwalData.length}
-          </li>
-        </ul>
-      </section>
-
-      <section>
-        <h2>Kelas Terjadwal</h2>
-        <JadwalKelas data={jadwalData} />
-      </section>
-      {kelasTanpaJadwal.length > 0 ? (
-        <section>
-          <h2>Kelas Belum Terjadwal</h2>
-          <JadwalKelas data={kelasTanpaJadwalData} secId="jadwal-short2" />
-        </section>
-      ) : null}
-      <section>
-        <h2>Daftar Guru</h2>
-        <DaftarPengajar
-          data={pengajarData}
-          showFields={{
-            jenisKelamin: false,
-            limitKelas: false,
-            jumlahKelas: false,
-            statusKelas: false,
-          }}
+      <div className=" grid grid-cols-1 gap-6">
+        <GrafikAdminDashboard
+          detailFinal={detailFinal}
+          persentaseByStatus={persentaseByStatus}
         />
-      </section>
+        <div className="grid grid-cols-1 gap-10 bg-base-100 p-6 rounded-4xl">
+          <StatistikAdminDashboard
+            siswa={siswa}
+            teachers={teachers}
+            kelas={kelas}
+            kelasTanpaJadwalData={kelasTanpaJadwalData}
+            persentaseHariIni={persentaseHariIni}
+          />
 
-      <section>
-        <h2>Pemantauan</h2>
-        <AbsensiDataPemantauanSiswa
-          data={pemantauanData}
-          showFields={{
-            nama: true,
-            nis: true,
-            kelas: true,
-            pengajar: true,
-            alfa: true,
-            tanggal: false,
-            hadir: false,
-            sakit: false,
-            izin: false,
-            statusTerakhir: false,
-            edit: true,
-          }}
-        />
-      </section>
+          <section>
+            <h2 className=" font-bold mb-2">Kelas Terjadwal</h2>
+            <JadwalKelas
+              data={jadwalData}
+              showFields={{
+                sorting: false,
+                ruangan: false,
+                pengajar: false,
+              }}
+            />
+          </section>
+          {kelasTanpaJadwal.length > 0 ? (
+            <section>
+              <h2 className=" font-bold mb-2">Kelas Belum Terjadwal</h2>
+              <JadwalKelas
+                data={kelasTanpaJadwalData}
+                showFields={{ sorting: false }}
+                secId="jadwal-short2"
+              />
+            </section>
+          ) : null}
+          <section>
+            <h2 className=" font-bold mb-2">Kuota Kelas</h2>
+            <StatistikDataPengajar data={pengajarData} />
+          </section>
+
+          <section>
+            <h2 className=" font-bold mb-2">Pemantauan</h2>
+
+            <AbsensiDataPemantauanSiswa
+              data={pemantauanData}
+              showFields={{
+                nama: true,
+                nis: true,
+                kelas: true,
+                pengajar: true,
+                alfa: true,
+                tanggal: false,
+                hadir: false,
+                sakit: false,
+                izin: false,
+                statusTerakhir: false,
+                edit: true,
+              }}
+            />
+          </section>
+          <section>
+            <AbsensiDataPemantauanSiswa data={pemantauanData} />
+          </section>
+        </div>
+      </div>
     </main>
   );
 }

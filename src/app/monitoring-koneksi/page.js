@@ -16,12 +16,75 @@ function labelStatus(kategori, nilai) {
   return MONITORING_STATUS_LABELS[kategori]?.[nilai] || "TIDAK DIKETAHUI";
 }
 
-function tampilkanRespons(nilai) {
-  return Number.isFinite(nilai) ? `${nilai} ms` : "-";
+function labelStatusSederhana(kategori, nilai) {
+  if (kategori === "internet") {
+    if (nilai === "terhubung") return "Tersambung";
+    if (nilai === "terputus") return "Tidak tersambung";
+    return "Belum diketahui";
+  }
+
+  if (kategori === "server") {
+    if (nilai === "online") return "Normal";
+    if (nilai === "offline") return "Tidak dapat dihubungi";
+    return "Belum diketahui";
+  }
+
+  if (kategori === "googleSheets") {
+    if (nilai === "normal") return "Normal";
+    if (nilai === "bermasalah") return "Bermasalah";
+    return "Belum diketahui";
+  }
+
+  return "Belum diketahui";
 }
 
-function tampilkanHttpStatus(nilai) {
-  return Number.isFinite(nilai) ? String(nilai) : "-";
+function pesanKondisi(snapshot) {
+  if (snapshot.internet === "terputus") {
+    return "Perangkat tidak terhubung ke internet. Periksa koneksi Wi-Fi atau data seluler, lalu tekan Periksa sekarang.";
+  }
+
+  if (snapshot.server === "offline") {
+    return "Layanan aplikasi belum dapat dihubungi. Tunggu beberapa saat, lalu tekan Periksa sekarang.";
+  }
+
+  if (snapshot.googleSheets === "bermasalah") {
+    return "Data aplikasi belum dapat diakses. Coba lagi beberapa saat lagi.";
+  }
+
+  if (
+    snapshot.internet === "terhubung" &&
+    snapshot.server === "online" &&
+    snapshot.googleSheets === "normal"
+  ) {
+    return "Semua layanan berjalan normal. Tidak ada tindakan yang diperlukan.";
+  }
+
+  return "Status layanan belum dapat dipastikan. Tekan Periksa sekarang untuk memeriksa ulang.";
+}
+
+function tampilkanRespons(nilai, kosong = "-") {
+  return Number.isFinite(nilai) ? `${nilai} ms` : kosong;
+}
+
+function tampilkanHttpStatus(nilai, kosong = "-") {
+  return Number.isFinite(nilai) ? String(nilai) : kosong;
+}
+
+function tampilkanTeks(nilai, kosong = "-") {
+  if (nilai === null || nilai === undefined || nilai === "") {
+    return kosong;
+  }
+
+  return String(nilai);
+}
+
+function tampilkanWaktu(nilai, kosong = "-") {
+  if (!nilai) {
+    return kosong;
+  }
+
+  const hasil = formatWaktuMonitoring(nilai);
+  return hasil === "-" ? kosong : hasil;
 }
 
 export default function MonitoringKoneksiPage() {
@@ -65,37 +128,103 @@ export default function MonitoringKoneksiPage() {
       <section>
         <h2>Status Saat Ini</h2>
         {snapshot ? (
-          <ul>
-            <li>
-              Internet:{" "}
-              <strong>
-                {labelStatus("internet", snapshot.internet)}
-              </strong>
-            </li>
-            <li>
-              Server aplikasi:{" "}
-              <strong>{labelStatus("server", snapshot.server)}</strong>
-            </li>
-            <li>
-              Google Sheets:{" "}
-              <strong>
-                {labelStatus("googleSheets", snapshot.googleSheets)}
-              </strong>
-            </li>
-            <li>
-              Waktu pemeriksaan terakhir:{" "}
-              <time dateTime={snapshot.checkedAt || undefined}>
-                {formatWaktuMonitoring(snapshot.checkedAt)}
-              </time>
-            </li>
-            <li>
-              Waktu respons Google Sheets:{" "}
-              {tampilkanRespons(snapshot.googleSheetsResponseMs)}
-            </li>
-            <li>HTTP status: {tampilkanHttpStatus(snapshot.httpStatus)}</li>
-            <li>Kode API: {snapshot.apiCode || "-"}</li>
-            <li>Error terakhir: {snapshot.message || "-"}</li>
-          </ul>
+          <>
+            <ul>
+              <li>
+                Internet:{" "}
+                <strong>
+                  {labelStatusSederhana("internet", snapshot.internet)}
+                </strong>
+              </li>
+              <li>
+                Layanan aplikasi:{" "}
+                <strong>
+                  {labelStatusSederhana("server", snapshot.server)}
+                </strong>
+              </li>
+              <li>
+                Data aplikasi:{" "}
+                <strong>
+                  {labelStatusSederhana("googleSheets", snapshot.googleSheets)}
+                </strong>
+              </li>
+              <li>
+                Terakhir diperiksa:{" "}
+                <time dateTime={snapshot.checkedAt || undefined}>
+                  {tampilkanWaktu(snapshot.checkedAt, "Tidak tersedia")}
+                </time>
+              </li>
+              <li>
+                Kecepatan akses data:{" "}
+                {tampilkanRespons(
+                  snapshot.googleSheetsResponseMs,
+                  "Tidak tersedia",
+                )}
+              </li>
+            </ul>
+
+            <p>{pesanKondisi(snapshot)}</p>
+
+            <p>
+              <button
+                type="button"
+                className="btn"
+                onClick={() =>
+                  document
+                    .getElementById("modal-detail-monitoring-koneksi")
+                    .showModal()
+                }
+              >
+                Lihat detail teknis
+              </button>
+            </p>
+
+            <dialog
+              id="modal-detail-monitoring-koneksi"
+              className="modal "
+              aria-labelledby="modal-detail-monitoring-koneksi-title"
+            >
+              <div className="modal-box ">
+                <h3 id="modal-detail-monitoring-koneksi-title">
+                  Detail Teknis Pemeriksaan
+                </h3>
+
+                <ul>
+                  <li>
+                    Waktu pemeriksaan terakhir:{" "}
+                    {tampilkanWaktu(snapshot.checkedAt, "Tidak tersedia")}
+                  </li>
+                  <li>
+                    Waktu respons Google Sheets:{" "}
+                    {tampilkanRespons(
+                      snapshot.googleSheetsResponseMs,
+                      "Tidak tersedia",
+                    )}
+                  </li>
+                  <li>
+                    HTTP status:{" "}
+                    {tampilkanHttpStatus(snapshot.httpStatus, "Tidak tersedia")}
+                  </li>
+                  <li>
+                    Kode API:{" "}
+                    {tampilkanTeks(snapshot.apiCode, "Tidak tersedia")}
+                  </li>
+                  <li>
+                    Error terakhir:{" "}
+                    {tampilkanTeks(snapshot.message, "Tidak tersedia")}
+                  </li>
+                </ul>
+
+                <form method="dialog" className="modal-action">
+                  <button className="btn">Tutup</button>
+                </form>
+              </div>
+
+              <form method="dialog" className="modal-backdrop">
+                <button>Tutup</button>
+              </form>
+            </dialog>
+          </>
         ) : (
           <p>
             Belum ada data pemeriksaan. Monitoring berjalan otomatis setiap 15
@@ -133,9 +262,7 @@ export default function MonitoringKoneksiPage() {
                     Waktu respons Google Sheets:{" "}
                     {tampilkanRespons(item.googleSheetsResponseMs)}
                   </li>
-                  <li>
-                    HTTP status: {tampilkanHttpStatus(item.httpStatus)}
-                  </li>
+                  <li>HTTP status: {tampilkanHttpStatus(item.httpStatus)}</li>
                   <li>Error: {item.message || "-"}</li>
                 </ul>
               </li>
@@ -143,8 +270,9 @@ export default function MonitoringKoneksiPage() {
           </ol>
         )}
         <p>
-          Riwayat disimpan sementara di browser (localStorage), maksimal 50
-          pemeriksaan terakhir. Riwayat tidak disimpan ke Google Sheets.
+          Riwayat hanya tersimpan sementara di perangkat ini, maksimal 50
+          pemeriksaan terakhir. Riwayat tidak disimpan ke penyimpanan data
+          aplikasi.
         </p>
       </section>
     </main>
