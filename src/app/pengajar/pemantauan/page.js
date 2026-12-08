@@ -31,6 +31,28 @@ function shiftDate(dateText, days) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+function lebihBaru(a, b) {
+  if (!b) {
+    return true;
+  }
+
+  const tanggalA = String(a?.tanggal || "");
+  const tanggalB = String(b?.tanggal || "");
+
+  if (tanggalA !== tanggalB) {
+    return tanggalA > tanggalB;
+  }
+
+  const jamA = String(a?.jam_mulai || "");
+  const jamB = String(b?.jam_mulai || "");
+
+  if (jamA !== jamB) {
+    return jamA > jamB;
+  }
+
+  return String(a?.absensi_id || "") > String(b?.absensi_id || "");
+}
+
 async function requirePengajar() {
   const session = await auth();
   const user = session?.user;
@@ -118,14 +140,19 @@ export default async function DaftarPemantauanPengajarPage() {
   // Aturan pemantauan sama seperti Admin; hanya cakupan kelas dibatasi.
   const periodEnd = todayDate();
   const periodStart = shiftDate(periodEnd, -29); // 30 hari kalender inklusif
-  const finalAbsensiDalamPeriode = new Map(
+  const finalAbsensiById = new Map(
     absensiAll
       .filter(
         (item) =>
           ownedKelasIdSet.has(item.kelas_id) &&
-          item.status_absensi === "final" &&
-          item.tanggal >= periodStart &&
-          item.tanggal <= periodEnd,
+          item.status_absensi === "final",
+      )
+      .map((item) => [item.absensi_id, item]),
+  );
+  const finalAbsensiDalamPeriode = new Map(
+    [...finalAbsensiById.values()]
+      .filter(
+        (item) => item.tanggal >= periodStart && item.tanggal <= periodEnd,
       )
       .map((item) => [item.absensi_id, item]),
   );
@@ -152,12 +179,65 @@ export default async function DaftarPemantauanPengajarPage() {
     alfaBySiswa.set(item.siswa_id, (alfaBySiswa.get(item.siswa_id) || 0) + 1);
   });
 
+  const statusBySiswa = new Map();
+  const latestStatusBySiswa = new Map();
+  const countedStatusDetail = new Set();
+
+  detailAll.forEach((item) => {
+    const absensiItem = finalAbsensiById.get(item.absensi_id);
+
+    if (!absensiItem || !siswaScopedIds.has(item.siswa_id)) {
+      return;
+    }
+
+    const latest = latestStatusBySiswa.get(
+      `${item.siswa_id}|${absensiItem.kelas_id}`,
+    );
+
+    if (!latest || lebihBaru(absensiItem, latest.absensi)) {
+      latestStatusBySiswa.set(`${item.siswa_id}|${absensiItem.kelas_id}`, {
+        absensi: absensiItem,
+        status: item.status_kehadiran,
+      });
+    }
+
+    if (!finalAbsensiDalamPeriode.has(item.absensi_id)) {
+      return;
+    }
+
+    const current = statusBySiswa.get(item.siswa_id) || {
+      hadir: 0,
+      izin: 0,
+      sakit: 0,
+      alfa: 0,
+    };
+
+    if (!Object.hasOwn(current, item.status_kehadiran)) {
+      return;
+    }
+
+    const detailKey =
+      item.absensi_detail_id || `${item.absensi_id}|${item.siswa_id}`;
+
+    if (countedStatusDetail.has(detailKey)) {
+      return;
+    }
+
+    countedStatusDetail.add(detailKey);
+    current[item.status_kehadiran] += 1;
+    statusBySiswa.set(item.siswa_id, current);
+  });
+
   const siswaAlfaTinggi = [...alfaBySiswa.entries()]
     .filter(([, jumlahAlfa]) => jumlahAlfa > 2)
     .map(([siswaId, jumlahAlfa]) => {
       const siswaItem = siswaById.get(siswaId);
       const membership = activeMembershipBySiswa.get(siswaId);
       const kelasItem = membership ? kelasById.get(membership.kelas_id) : null;
+      const statusCounts = statusBySiswa.get(siswaId);
+      const latestStatus = latestStatusBySiswa.get(
+        `${siswaId}|${kelasItem?.kelas_id}`,
+      );
 
       return {
         siswa_id: siswaId,
@@ -169,7 +249,12 @@ export default async function DaftarPemantauanPengajarPage() {
         pengajarId,
         no_hp: siswaItem?.no_hp || "",
         pengajar: pengajar?.name || sessionUser.name || kelasItem?.pengajar_id || "",
+        hadir: statusCounts?.hadir,
+        izin: statusCounts?.izin,
+        sakit: statusCounts?.sakit,
         alfa: jumlahAlfa,
+        statusTerakhir: latestStatus?.status ?? null,
+        absensi_id: latestStatus?.absensi?.absensi_id ?? null,
         pemantauan_id:
           pemantauanBySiswaKelas.get(`${siswaId}|${kelasItem?.kelas_id}`)
             ?.pemantauan_id ?? null,
@@ -206,7 +291,7 @@ export default async function DaftarPemantauanPengajarPage() {
             hadir: false,
             sakit: false,
             izin: false,
-            statusTerakhir: false,
+            statusTerakhir: true,
             edit: false,
             hubungiPengajar: false,
             hubungiSiswa: true,

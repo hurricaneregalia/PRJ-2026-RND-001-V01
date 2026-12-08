@@ -58,15 +58,13 @@ export default async function EditAbsensiPage({ params }) {
       siswa: await getSiswaById(item.siswa_id),
     })),
   );
+  const operationId = crypto.randomUUID();
 
   async function simpanAbsensi(formData) {
     "use server";
     // Tahap 7: Baca operationId dari form data (UUID dari klien)
     const operationId = formData.get('operationId');
-    
-    // Tahap 7: Generate operationId untuk absensi
-    const operationId = crypto.randomUUID();
-    
+
     // Cek idempotensi sebelum mutasi
     const { findAuditByIdempotencyKey } = await import(`@/repositories/audit-log-repository`);
     const existingAudit = await findAuditByIdempotencyKey(operationId);
@@ -262,8 +260,8 @@ export default async function EditAbsensiPage({ params }) {
     const absensiTerdapat = currentAbsensi.records.some(
       (item) => item.record.absensi_id === absensiId,
     );
-    const currentDetail = await readWorksheetRecords('absensi_detail', { absensi_id: absensiId });
-    const detailTersedia = currentDetail.records.length > 0;
+    const currentDetailReadback = await readWorksheetRecords('absensi_detail', { absensi_id: absensiId });
+    const detailTersedia = currentDetailReadback.records.length > 0;
     
     if (absensiTerdapat && detailTersedia) {
       // Semua mutasi domain berhasil

@@ -10,12 +10,10 @@ import {
   FiUser,
   FiBookOpen,
   FiEdit2,
-  FiMessageCircle,
 } from "react-icons/fi";
-import { BsChevronDown, BsThreeDots } from "react-icons/bs";
-import { FaArrowRightLong, FaChevronDown, FaWhatsapp } from "react-icons/fa6";
-import { IoChevronDownSharp } from "react-icons/io5";
+import { FaWhatsapp } from "react-icons/fa6";
 import { LuListChecks } from "react-icons/lu";
+import { MdOutlineEdit } from "react-icons/md";
 
 // ==========================================
 // DEFAULT CONFIGURATION
@@ -41,6 +39,13 @@ const SORT_LABELS = {
   sakit: "Sakit",
   izin: "Izin",
   alfa: "Alfa",
+};
+
+const FAST_VIEW_COLORS = {
+  hadir: "bg-success/10 text-success-content",
+  sakit: "bg-info/10 text-info-content",
+  izin: "bg-warning/10 text-warning-content",
+  alfa: "bg-error/10 text-error-content",
 };
 
 const DEFAULT_FIELDS = {
@@ -119,6 +124,7 @@ export default function AbsensiDataPemantauanSiswa({
   sortBy: initialSortBy = "tanggal",
   role = "admin",
   showFields = {},
+  sortId = "sort-1",
 }) {
   const [sortBy, setSortBy] = useState(initialSortBy);
 
@@ -192,6 +198,10 @@ export default function AbsensiDataPemantauanSiswa({
   // RENDER
   // ==========================================
 
+  const fastViewKey = ["sakit", "izin", "alfa"].includes(activeSortBy)
+    ? activeSortBy
+    : "hadir";
+
   return (
     <section className="space-y-4">
       {/* HEADER */}
@@ -226,7 +236,7 @@ export default function AbsensiDataPemantauanSiswa({
           </div>
 
           <select
-            id="absensi-pemantauan-sort"
+            id={sortId}
             value={activeSortBy}
             onChange={(event) => setSortBy(event.target.value)}
             className="select select-bordered select-sm w-auto max-w-44 bg-base-100"
@@ -259,7 +269,11 @@ export default function AbsensiDataPemantauanSiswa({
         /* ATTENDANCE LIST */
         <div className="rounded-2xl grid grid-cols-1 gap-2">
           {sortedData.map((item, index) => {
-            const statusConfig = getStatusConfig(item?.statusTerakhir);
+            const fastViewValue = item?.[fastViewKey];
+            const fastViewAvailable =
+              fastViewValue !== null && fastViewValue !== undefined;
+            const fastViewColor =
+              FAST_VIEW_COLORS[fastViewKey] || FAST_VIEW_COLORS.hadir;
 
             const siswaHref = `/${role}/siswa/${item?.siswa_id}`;
 
@@ -275,10 +289,14 @@ export default function AbsensiDataPemantauanSiswa({
 
             const hubungiPengajarHref = `/admin/laporan/hubungi-pengajar/${item?.pengajar_id}?siswaId=${item?.siswa_id}&kelasId=${item?.kelas_id}`;
 
+            const editAbsensiHref = item?.absensi_id
+              ? `/admin/absensi/${item.absensi_id}/edit`
+              : null;
+
             return (
               <div
                 key={item?.pemantauan_id ?? item?.siswa_id ?? index}
-                className="collapse rounded-2xl border border-base-300 bg-base-100"
+                className="collapse collapse-arrow accordion-pemantauan rounded-2xl border border-base-300 bg-base-100 [&.accordion-pemantauan>.collapse-title:after]:top-6"
               >
                 <input
                   type="radio"
@@ -299,13 +317,6 @@ export default function AbsensiDataPemantauanSiswa({
                         <div className="text-4xl font-thin opacity-30 tabular-nums">
                           0{index + 1}
                         </div>
-
-                        <button
-                          className="btn border-base-300 btn-square btn-xs"
-                          id={`accordion-btn-${item.siswa_id}`}
-                        >
-                          <FaChevronDown />
-                        </button>
                       </div>
                       <div className="w-full flex items-center justify-between">
                         <div>
@@ -314,7 +325,7 @@ export default function AbsensiDataPemantauanSiswa({
                               {item?.siswa_id ? (
                                 <Link
                                   href={siswaHref}
-                                  className="transition-colors hover:text-info"
+                                  className="transition-colors link hover:text-info"
                                 >
                                   {item?.nama || "-"}
                                 </Link>
@@ -330,11 +341,17 @@ export default function AbsensiDataPemantauanSiswa({
                             </p>
                           )}
                         </div>
-                        <div id={`fast-view-${item.siswa_id}`}>
-                          {fields.hadir && (
-                            <div className="rounded-xl bg-success/10 p-2 text-center text-success-content">
-                              <span className="text-xs  ">
-                                Hadir {toNumber(item?.hadir)}
+                        <div
+                          id={`fast-view-${item.siswa_id}`}
+                          className="[.accordion-pemantauan:has(>input:checked)_&]:hidden"
+                        >
+                          {fastViewAvailable && (
+                            <div
+                              className={`rounded-xl p-2 px-4 text-sm text-center ${fastViewColor}`}
+                            >
+                              <span>
+                                {SORT_LABELS[fastViewKey]}{" "}
+                                {toNumber(fastViewValue)}
                               </span>
                             </div>
                           )}
@@ -352,151 +369,166 @@ export default function AbsensiDataPemantauanSiswa({
                 </div>
 
                 <div
-                  className=" grid grid-cols-1 gap-4 collapse-content p-2"
+                  className=" collapse-content"
                   id={`content-${item.siswa_id}`}
                 >
-                  {/* ATTENDANCE SUMMARY */}
-                  {(fields.hadir ||
-                    fields.sakit ||
-                    fields.izin ||
-                    fields.alfa) && (
-                    <div className="grid grid-cols-4 gap-2">
-                      {fields.hadir && (
-                        <div className="rounded-xl bg-success/10 p-2 text-center text-success-content">
-                          <p className="text-[10px] font-medium ">Hadir</p>
-                          <p className="mt-1 text-lg font-bold tabular-nums">
-                            {toNumber(item?.hadir)}
-                          </p>
-                        </div>
-                      )}
-
-                      {fields.sakit && (
-                        <div className="rounded-xl bg-info/10 p-2 text-center text-info-content">
-                          <p className="text-[10px] font-medium ">Sakit</p>
-                          <p className="mt-1 text-lg font-bold tabular-nums ">
-                            {toNumber(item?.sakit)}
-                          </p>
-                        </div>
-                      )}
-
-                      {fields.izin && (
-                        <div className="rounded-xl bg-warning/10 p-2 text-center text-warning-content">
-                          <p className="text-[10px] font-medium">Izin</p>
-                          <p className="mt-1 text-lg font-bold tabular-nums">
-                            {toNumber(item?.izin)}
-                          </p>
-                        </div>
-                      )}
-
-                      {fields.alfa && (
-                        <div className="rounded-xl bg-error/10 p-2 text-center text-error-content">
-                          <p className="text-[10px] font-medium ">Alfa</p>
-                          <p className="mt-1 text-lg font-bold tabular-nums">
-                            {toNumber(item?.alfa)}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  {/* CLASS & TEACHER INFORMATION */}
-                  {(fields.kelas || fields.pengajar) && (
-                    <div className="grid grid-cols-1 gap-1">
-                      {fields.statusTerakhir && item?.statusTerakhir && (
-                        <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-base-content/60">
-                          <div className="flex items-center gap-2">
-                            <LuListChecks size={14} className="shrink-0" />{" "}
-                            Absensi Terakhir:{" "}
+                  <div className="grid grid-cols-1 gap-4">
+                    {/* ATTENDANCE SUMMARY */}
+                    {(fields.hadir ||
+                      fields.sakit ||
+                      fields.izin ||
+                      fields.alfa) && (
+                      <div className="grid grid-cols-4 gap-2">
+                        {fields.hadir && (
+                          <div className="rounded-xl bg-success/10 p-2 text-center text-success-content">
+                            <p className="text-[10px] font-medium ">Hadir</p>
+                            <p className="mt-1 text-lg font-bold tabular-nums">
+                              {toNumber(item?.hadir)}
+                            </p>
                           </div>
-                          <span className="truncate">{item.label}</span>
-                        </div>
-                      )}
+                        )}
 
-                      {fields.kelas && item?.kelas && (
-                        <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-base-content/60">
-                          <div className="flex items-center gap-2">
-                            <FiBookOpen size={14} className="shrink-0" />{" "}
-                            Kelas:{" "}
+                        {fields.sakit && (
+                          <div className="rounded-xl bg-info/10 p-2 text-center text-info-content">
+                            <p className="text-[10px] font-medium ">Sakit</p>
+                            <p className="mt-1 text-lg font-bold tabular-nums ">
+                              {toNumber(item?.sakit)}
+                            </p>
                           </div>
-                          <span className="truncate">
-                            {item?.kelas_id ? (
+                        )}
+
+                        {fields.izin && (
+                          <div className="rounded-xl bg-warning/10 p-2 text-center text-warning-content">
+                            <p className="text-[10px] font-medium">Izin</p>
+                            <p className="mt-1 text-lg font-bold tabular-nums">
+                              {toNumber(item?.izin)}
+                            </p>
+                          </div>
+                        )}
+
+                        {fields.alfa && (
+                          <div className="rounded-xl bg-error/10 p-2 text-center text-error-content">
+                            <p className="text-[10px] font-medium ">Alfa</p>
+                            <p className="mt-1 text-lg font-bold tabular-nums">
+                              {toNumber(item?.alfa)}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {/* CLASS & TEACHER INFORMATION */}
+                    {(fields.kelas || fields.pengajar) && (
+                      <div className="grid grid-cols-1 gap-1">
+                        {fields.statusTerakhir && item?.statusTerakhir && (
+                          <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-base-content/60">
+                            <div className="flex items-center gap-2">
+                              <LuListChecks size={14} className="shrink-0" />{" "}
+                              Absen Terakhir:{" "}
+                            </div>
+                            <span className="truncate">
                               <Link
-                                href={kelasHref}
+                                href={siswaHref}
                                 className="font-medium btn btn-outline border border-base-300 btn-xs"
                               >
-                                {item.kelas}
+                                {getStatusConfig(item?.statusTerakhir).label}
                               </Link>
-                            ) : (
-                              item.kelas
-                            )}
-                          </span>
-                        </div>
-                      )}
-                      {fields.pengajar && item?.pengajar && (
-                        <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-base-content/60">
-                          <div className="flex items-center gap-2">
-                            <FiUser size={14} className="shrink-0" />
-                            Guru:{" "}
+                            </span>
                           </div>
-                          <span className="truncate">
-                            {item?.pengajar_id ? (
-                              <Link
-                                href={pengajarHref}
-                                className="font-medium btn btn-outline border border-base-300 btn-xs"
-                              >
-                                {item.pengajar}
-                              </Link>
-                            ) : (
-                              item.pengajar
-                            )}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  {/* ACTIONS */}
-                  {(fields.edit ||
-                    fields.hubungiPengajar ||
-                    fields.hubungiSiswa) && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {fields.edit && item?.pemantauan_id && (
-                        <Link
-                          href={`/admin/pemantauan/${item.pemantauan_id}`}
-                          className="btn btn-sm btn-outline btn-info gap-1.5"
-                        >
-                          <FiEdit2 size={13} />
-                          Edit
-                        </Link>
-                      )}
+                        )}
 
-                      {fields.hubungiPengajar && (
-                        <div className=" flex items-center justify-between w-full">
-                          <div className=" flex gap-2 items-center">
-                            Hubungi Pengajar <FaArrowRightLong />
+                        {fields.kelas && item?.kelas && (
+                          <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-base-content/60">
+                            <div className="flex items-center gap-2">
+                              <FiBookOpen size={14} className="shrink-0" />{" "}
+                              Kelas:{" "}
+                            </div>
+                            <span className="truncate">
+                              {item?.kelas_id ? (
+                                <Link
+                                  href={kelasHref}
+                                  className="font-medium btn btn-outline border border-base-300 btn-xs"
+                                >
+                                  {item.kelas}
+                                </Link>
+                              ) : (
+                                item.kelas
+                              )}
+                            </span>
                           </div>
+                        )}
+                        {fields.pengajar && item?.pengajar && (
+                          <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-base-content/60">
+                            <div className="flex items-center gap-2">
+                              <FiUser size={14} className="shrink-0" />
+                              Guru:{" "}
+                            </div>
+                            <span className="truncate">
+                              {item?.pengajar_id ? (
+                                <Link
+                                  href={pengajarHref}
+                                  className="font-medium btn btn-outline border border-base-300 btn-xs"
+                                >
+                                  {item.pengajar}
+                                </Link>
+                              ) : (
+                                item.pengajar
+                              )}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {/* ACTIONS */}
+                    {(fields.edit ||
+                      fields.hubungiPengajar ||
+                      fields.hubungiSiswa) && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {fields.edit && item?.pemantauan_id && (
                           <Link
-                            href={hubungiPengajarHref}
-                            className="btn btn-success gap-2 w-fit rounded-full flex items-center"
+                            href={`/admin/pemantauan/${item.pemantauan_id}`}
+                            className="btn btn-sm btn-outline btn-info gap-1.5"
                           >
-                            <FaWhatsapp className=" text-2xl" /> WA
+                            <FiEdit2 size={13} />
+                            Edit
                           </Link>
-                        </div>
-                      )}
+                        )}
 
-                      {fields.hubungiSiswa && (
-                        <div className=" flex items-center justify-between w-full">
-                          <div className=" flex gap-2 items-center">
-                            Hubungi Siswa <FaArrowRightLong />
+                        {fields.hubungiPengajar && (
+                          <div className=" flex items-center justify-end w-full text-xs gap-2">
+                            <Link
+                              href={editAbsensiHref}
+                              className="btn gap-2 w-fit flex items-center shadow border border-base-300"
+                            >
+                              <MdOutlineEdit /> Edit
+                            </Link>
+                            <Link
+                              href={hubungiPengajarHref}
+                              className="btn gap-2 w-fit flex items-center shadow border border-base-300"
+                            >
+                              <FaWhatsapp /> Hubungi Pengajar
+                            </Link>
                           </div>
-                          <Link
-                            href={hubungiSiswaHref}
-                            className="btn btn-success gap-2 w-fit rounded-full flex items-center"
-                          >
-                            <FaWhatsapp className=" text-2xl" /> WA
-                          </Link>
-                        </div>
-                      )}
-                    </div>
-                  )}
+                        )}
+
+                        {fields.hubungiSiswa && (
+                          <div className=" flex items-center justify-end w-full text-xs gap-2">
+                            <Link
+                              href={hubungiPengajarHref}
+                              className="btn gap-2 w-fit flex items-center"
+                            >
+                              <MdOutlineEdit /> Edit Data
+                            </Link>
+                            <Link
+                              href={hubungiSiswaHref}
+                              className="btn btn-success gap-2 w-fit rounded-full flex items-center"
+                            >
+                              <FaWhatsapp className=" text-2xl" /> Hubungi Siswa
+                            </Link>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             );

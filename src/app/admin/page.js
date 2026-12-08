@@ -40,18 +40,40 @@ function shiftDate(dateText, days) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+function lebihBaru(a, b) {
+  if (!b) {
+    return true;
+  }
+
+  const tanggalA = String(a?.tanggal || "");
+  const tanggalB = String(b?.tanggal || "");
+
+  if (tanggalA !== tanggalB) {
+    return tanggalA > tanggalB;
+  }
+
+  const jamA = String(a?.jam_mulai || "");
+  const jamB = String(b?.jam_mulai || "");
+
+  if (jamA !== jamB) {
+    return jamA > jamB;
+  }
+
+  return String(a?.absensi_id || "") > String(b?.absensi_id || "");
+}
+
 export default async function AdminDashboardPage() {
   await connection();
   const absensi = await listAbsensi();
   const detail = await listAbsensiDetail();
   const kelas = await listKelas();
-  const finalAbsensiIds = new Set(
+  const finalAbsensiById = new Map(
     absensi
       .filter((item) => item.status_absensi === "final")
-      .map((item) => item.absensi_id),
+      .map((item) => [item.absensi_id, item]),
   );
   const detailFinal = detail.filter((item) =>
-    finalAbsensiIds.has(item.absensi_id),
+    finalAbsensiById.has(item.absensi_id),
   );
   const memberships = await listKelasSiswa();
   const siswa = await listSiswa();
@@ -207,6 +229,54 @@ export default async function AdminDashboardPage() {
   });
 
   const periodStart = shiftDate(today, -30);
+  const statusBySiswaKelas = new Map();
+  const latestStatusBySiswaKelas = new Map();
+  const countedStatusDetail = new Set();
+
+  for (const item of detailFinal) {
+    const absensiItem = finalAbsensiById.get(item.absensi_id);
+
+    if (!absensiItem) {
+      continue;
+    }
+
+    const key = `${item.siswa_id}|${absensiItem.kelas_id}`;
+    const currentLatest = latestStatusBySiswaKelas.get(key);
+
+    if (!currentLatest || lebihBaru(absensiItem, currentLatest.absensi)) {
+      latestStatusBySiswaKelas.set(key, {
+        absensi: absensiItem,
+        status: item.status_kehadiran,
+      });
+    }
+
+    if (absensiItem.tanggal < periodStart) {
+      continue;
+    }
+
+    const currentStatus = statusBySiswaKelas.get(key) || {
+      hadir: 0,
+      izin: 0,
+      sakit: 0,
+      alfa: 0,
+    };
+
+    if (!Object.hasOwn(currentStatus, item.status_kehadiran)) {
+      continue;
+    }
+
+    const detailKey =
+      item.absensi_detail_id || `${item.absensi_id}|${item.siswa_id}`;
+
+    if (countedStatusDetail.has(detailKey)) {
+      continue;
+    }
+
+    countedStatusDetail.add(detailKey);
+    currentStatus[item.status_kehadiran] += 1;
+    statusBySiswaKelas.set(key, currentStatus);
+  }
+
   const monitored = new Map();
 
   for (const item of absensi) {
@@ -252,6 +322,9 @@ export default async function AdminDashboardPage() {
     const kelasItem = item.kelas ?? kelasById.get(item.kelas_id) ?? null;
     const pengajar = kelasItem ? userById.get(kelasItem.pengajar_id) : null;
     const siswaItem = item.siswa ?? siswaById.get(item.siswa_id) ?? null;
+    const statusKey = `${item.siswa_id}|${item.kelas_id}`;
+    const statusCounts = statusBySiswaKelas.get(statusKey);
+    const latestStatus = latestStatusBySiswaKelas.get(statusKey);
 
     return {
       pemantauan_id: item.pemantauan_id ?? null,
@@ -262,8 +335,13 @@ export default async function AdminDashboardPage() {
       kelas: kelasItem?.nama_kelas || "-",
       pengajar_id: kelasItem?.pengajar_id || null,
       pengajar: pengajar?.name || "",
-      alfa: item.jumlah_alpa,
+      hadir: statusCounts?.hadir,
+      izin: statusCounts?.izin,
+      sakit: statusCounts?.sakit,
+      alfa: statusCounts?.alfa ?? item.jumlah_alpa,
       jumlah_alpa: item.jumlah_alpa,
+      statusTerakhir: latestStatus?.status ?? null,
+      absensi_id: latestStatus?.absensi?.absensi_id ?? null,
     };
   });
 
@@ -327,13 +405,13 @@ export default async function AdminDashboardPage() {
                 hadir: false,
                 sakit: false,
                 izin: false,
-                statusTerakhir: false,
+                statusTerakhir: true,
                 edit: true,
               }}
             />
           </section>
           <section>
-            <AbsensiDataPemantauanSiswa data={pemantauanData} />
+            <AbsensiDataPemantauanSiswa data={pemantauanData} sortId="sort-2" />
           </section>
         </div>
       </div>
