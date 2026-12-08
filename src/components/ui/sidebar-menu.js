@@ -7,10 +7,12 @@ export default function SidebarMenu({ menus = [] }) {
         <li key={index}>
           <Link
             href={menu.href}
-            className="is-drawer-close:tooltip is-drawer-close:tooltip-right bg-base-100 py-3 hover:bg-primary hover:text-primary-content flex items-center gap-2"
+            className="is-drawer-close:tooltip group is-drawer-close:tooltip-right bg-base-100 py-3 hover:bg-primary hover:text-primary-content flex items-center gap-2"
             data-tip={menu.title}
           >
-            <span>{menu.icon}</span>
+            <span className=" opacity-50 group-hover:opacity-100">
+              {menu.icon}
+            </span>
 
             <span className="is-drawer-close:hidden">{menu.title}</span>
           </Link>

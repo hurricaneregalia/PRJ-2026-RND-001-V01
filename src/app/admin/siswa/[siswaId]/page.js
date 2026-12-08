@@ -84,6 +84,7 @@ export default async function DetailSiswaPage({ params }) {
         kelas_id: kelas?.kelas_id,
         kelas: kelas?.nama_kelas,
         pengajar: pengajar?.name || "",
+        pengajar_id: pengajar?.user_id ?? null,
         tanggal: item.created_at || item.tanggal,
         hadir: status === "hadir" ? 1 : 0,
         sakit: status === "sakit" ? 1 : 0,

@@ -239,14 +239,17 @@ export default async function DaftarAbsensiPage() {
             const rekap = rekapBySiswa.get(item.siswa_id);
             const kelasId =
               activeMembershipBySiswa.get(item.siswa_id)?.kelas_id || null;
+            const pengajarItem = userById.get(
+              kelasById.get(kelasId)?.pengajar_id,
+            );
 
             return {
               siswa_id: item.siswa_id,
               nis: siswaItem?.nis || "-",
               kelas: kelasById.get(kelasId)?.nama_kelas || "-",
               kelas_id: kelasId,
-              pengajar:
-                userById.get(kelasById.get(kelasId)?.pengajar_id)?.name || "",
+              pengajar: pengajarItem?.name || "",
+              pengajar_id: pengajarItem?.user_id ?? null,
               nama: siswaItem?.nama || item.siswa_id,
               tanggal: absensiById.get(item.absensi_id)?.created_at || "",
               hadir: rekap?.hadir || 0,
@@ -255,6 +258,7 @@ export default async function DaftarAbsensiPage() {
               alfa: rekap?.alfa || 0,
               statusTerakhir:
                 statusTerakhirBySiswa.get(item.siswa_id)?.status || "",
+              statusKehadiran: item.status_kehadiran,
             };
           })}
           showFields={{

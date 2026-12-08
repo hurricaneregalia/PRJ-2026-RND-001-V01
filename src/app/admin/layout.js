@@ -157,8 +157,7 @@ export default async function AdminLayout({ children }) {
           <div>
             <Breadcrumbs />
             {children}
-            <hr className="my-5" />
-            <footer>
+            <footer className=" my-4 p-4 sm:text-start text-center">
               {sekolah?.nama_sekolah || "Informasi sekolah belum tersedia."} |{" "}
               {sekolah?.alamat || "Informasi sekolah belum tersedia."}
             </footer>

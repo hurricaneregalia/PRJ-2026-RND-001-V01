@@ -364,55 +364,42 @@ export default async function AdminDashboardPage() {
             persentaseHariIni={persentaseHariIni}
           />
 
-          <section>
-            <h2 className=" font-bold mb-2">Kelas Terjadwal</h2>
-            <JadwalKelas
-              data={jadwalData}
-              showFields={{
-                sorting: false,
-                ruangan: false,
-                pengajar: false,
-              }}
-            />
-          </section>
-          {kelasTanpaJadwal.length > 0 ? (
+          <div
+            className=" grid sm:grid-cols-2 grid-cols-1 gap-10"
+            id="modular-layout"
+          >
             <section>
-              <h2 className=" font-bold mb-2">Kelas Belum Terjadwal</h2>
+              <h2 className=" font-bold mb-2">Kelas Terjadwal</h2>
               <JadwalKelas
-                data={kelasTanpaJadwalData}
-                showFields={{ sorting: false }}
-                secId="jadwal-short2"
+                data={jadwalData}
+                showFields={{
+                  sorting: false,
+                  ruangan: false,
+                  pengajar: false,
+                }}
               />
             </section>
-          ) : null}
-          <section>
-            <h2 className=" font-bold mb-2">Kuota Kelas</h2>
-            <StatistikDataPengajar data={pengajarData} />
-          </section>
+            {kelasTanpaJadwal.length > 0 ? (
+              <section>
+                <h2 className=" font-bold mb-2">Kelas Belum Terjadwal</h2>
+                <JadwalKelas
+                  data={kelasTanpaJadwalData}
+                  showFields={{ sorting: false }}
+                  secId="jadwal-short2"
+                />
+              </section>
+            ) : null}
+            <section>
+              <h2 className=" font-bold mb-2">Kuota Kelas</h2>
+              <StatistikDataPengajar data={pengajarData} />
+            </section>
 
-          <section>
-            <h2 className=" font-bold mb-2">Pemantauan</h2>
+            <section>
+              <h2 className=" font-bold mb-2">Pemantauan</h2>
 
-            <AbsensiDataPemantauanSiswa
-              data={pemantauanData}
-              showFields={{
-                nama: true,
-                nis: true,
-                kelas: true,
-                pengajar: true,
-                alfa: true,
-                tanggal: false,
-                hadir: false,
-                sakit: false,
-                izin: false,
-                statusTerakhir: true,
-                edit: true,
-              }}
-            />
-          </section>
-          <section>
-            <AbsensiDataPemantauanSiswa data={pemantauanData} sortId="sort-2" />
-          </section>
+              <AbsensiDataPemantauanSiswa data={pemantauanData} />
+            </section>
+          </div>
         </div>
       </div>
     </main>

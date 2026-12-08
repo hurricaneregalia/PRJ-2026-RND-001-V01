@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
-import FormattedDate from "./formatted-date";
+import { FiCalendar, FiShuffle } from "react-icons/fi";
+
+import AbsensiDataSiswaItem from "./absensi-data-siswa-item";
 
 const SORT_OPTIONS = [
   { value: "tanggal", label: "tanggal" },
@@ -40,35 +41,9 @@ const DEFAULT_FIELDS = {
   edit: false,
 };
 
-const STATUS_LABELS = {
-  hadir: "Hadir",
-  sakit: "Sakit",
-  izin: "Izin",
-  alfa: "Alfa",
-};
-
 function toNumber(value) {
   const number = Number(value);
   return Number.isFinite(number) ? number : 0;
-}
-
-function formatTanggal(value) {
-  const text = String(value || "");
-  return text ? text.slice(0, 10) : "-";
-}
-
-function formatPersentaseKehadiran(item) {
-  const hadir = toNumber(item?.hadir);
-  const sakit = toNumber(item?.sakit);
-  const izin = toNumber(item?.izin);
-  const alfa = toNumber(item?.alfa);
-  const total = hadir + sakit + izin + alfa;
-
-  if (total === 0) {
-    return "-";
-  }
-
-  return `${((hadir / total) * 100).toFixed(1).replace(".", ",")}%`;
 }
 
 function getPersentaseKehadiran(item) {
@@ -199,15 +174,54 @@ export default function AbsensiDataSiswa({
     );
   }, [data, activeSortBy]);
 
+  const isPersentaseSort =
+    activeSortBy === "persentaseKehadiranDesc" ||
+    activeSortBy === "persentaseKehadiranAsc";
+
+  const fastViewKey = ["hadir", "sakit", "izin", "alfa"].includes(activeSortBy)
+    ? activeSortBy
+    : isPersentaseSort
+      ? "persentase"
+      : "hadir";
+
   return (
-    <section>
+    <section className="space-y-4">
+      {/* HEADER */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-info/15 text-info">
+            <FiCalendar size={20} />
+          </div>
+
+          <div>
+            <h2 className="text-base font-bold text-base-content">
+              Absensi Siswa
+            </h2>
+
+            <p className="text-xs text-base-content/50">
+              Riwayat kehadiran siswa
+            </p>
+          </div>
+        </div>
+
+        <span className="badge badge-info badge-outline">
+          {sortedData.length} Data
+        </span>
+      </div>
+
+      {/* SORTING */}
       {sortOptions.length > 0 && (
-        <>
-          <label htmlFor="absensi-sort">Urutkan:</label>{" "}
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-base-300 bg-base-100 p-3">
+          <div className="flex items-center gap-2 text-sm text-base-content/60">
+            <FiShuffle size={16} />
+            <label htmlFor="absensi-sort">Urutkan</label>
+          </div>
+
           <select
             id="absensi-sort"
             value={activeSortBy}
             onChange={(event) => setSortBy(event.target.value)}
+            className="select select-bordered select-sm w-auto max-w-44 bg-base-100"
           >
             {sortOptions.map((option) => (
               <option key={option.value} value={option.value}>
@@ -215,95 +229,43 @@ export default function AbsensiDataSiswa({
               </option>
             ))}
           </select>
-        </>
+        </div>
       )}
 
+      {/* EMPTY STATE */}
       {sortedData.length === 0 ? (
-        <p>Belum ada data absensi.</p>
+        <div className="rounded-2xl border border-dashed border-base-300 bg-base-100 px-4 py-10 text-center">
+          <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-base-200 text-base-content/40">
+            <FiCalendar size={22} />
+          </div>
+
+          <p className="mt-3 text-sm font-semibold text-base-content">
+            Belum Ada Data
+          </p>
+
+          <p className="mt-1 text-xs text-base-content/50">
+            Data absensi belum tersedia.
+          </p>
+        </div>
       ) : (
-        <ol>
+        /* ATTENDANCE LIST */
+        <div className="rounded-2xl grid grid-cols-1 gap-2">
           {sortedData.map((item, index) => (
-            <li key={`${item?.absensi_id ?? "absensi"}-${item?.siswa_id ?? index}`}>
-              {fields.tanggal && item?.tanggal && (
-                <>
-                  <FormattedDate date={formatTanggal(item.tanggal)} />{" "}
-                </>
-              )}
-
-              {fields.nama && (
-                <Link href={`/${role}/siswa/${item?.siswa_id}`}>
-                  {item?.nama || "-"}
-                </Link>
-              )}
-
-              {fields.nis && <> | {item?.nis || "-"}</>}
-
-              {fields.kelas && (
-                <>
-                  {" | Kelas: "}
-                  <Link href={`/${role}/kelas/${item?.kelas_id}`}>
-                    {item?.kelas || "-"}
-                  </Link>
-                </>
-              )}
-
-              {fields.pengajar && (
-                <>
-                  {" | Pengajar: "}
-                  {item?.pengajar_id ? (
-                    <Link href={`/${role}/users/${item.pengajar_id}`}>
-                      {item?.pengajar || "-"}
-                    </Link>
-                  ) : (
-                    item?.pengajar || "-"
-                  )}
-                </>
-              )}
-
-              {fields.hadir && <> | Hadir: {toNumber(item?.hadir)}</>}
-
-              {fields.sakit && <> | Sakit: {toNumber(item?.sakit)}</>}
-
-              {fields.izin && <> | Izin: {toNumber(item?.izin)}</>}
-
-              {fields.alfa && <> | Alfa: {toNumber(item?.alfa)}</>}
-
-              {fields.statusTerakhir && (
-                <>
-                  {" | "}
-                  {status}:{" "}
-                  {STATUS_LABELS[
-                    String(item?.statusTerakhir || "").toLowerCase()
-                  ] || "-"}
-                </>
-              )}
-
-              {fields.persentaseKehadiran && (
-                <>
-                  {" | "}
-                  Persentase Kehadiran: {formatPersentaseKehadiran(item)}
-                </>
-              )}
-
-              {fields.edit &&
-                item?.siswa_id &&
-                (editMode === "siswa" || item?.absensi_id) && (
-                  <>
-                    {hasVisibleInfo ? " | " : null}
-                    <Link
-                      href={
-                        editMode === "siswa"
-                          ? `/${role}/siswa/${encodeURIComponent(item.siswa_id)}`
-                          : `/${role}/absensi/siswa/${item.siswa_id}/edit?absensi_id=${item.absensi_id}`
-                      }
-                    >
-                      Edit
-                    </Link>
-                  </>
-                )}
-            </li>
+            <AbsensiDataSiswaItem
+              key={`${item?.absensi_id ?? "absensi"}-${
+                item?.siswa_id ?? index
+              }`}
+              item={item}
+              index={index}
+              fields={fields}
+              role={role}
+              status={status}
+              editMode={editMode}
+              fastViewKey={fastViewKey}
+              hasVisibleInfo={hasVisibleInfo}
+            />
           ))}
-        </ol>
+        </div>
       )}
     </section>
   );
