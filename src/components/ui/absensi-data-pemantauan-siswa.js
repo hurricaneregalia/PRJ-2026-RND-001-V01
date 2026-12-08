@@ -257,7 +257,7 @@ export default function AbsensiDataPemantauanSiswa({
         </div>
       ) : (
         /* ATTENDANCE LIST */
-        <ul className="list rounded-2xl grid grid-cols-1 gap-2">
+        <div className="rounded-2xl grid grid-cols-1 gap-2">
           {sortedData.map((item, index) => {
             const statusConfig = getStatusConfig(item?.statusTerakhir);
 
@@ -276,14 +276,22 @@ export default function AbsensiDataPemantauanSiswa({
             const hubungiPengajarHref = `/admin/laporan/hubungi-pengajar/${item?.pengajar_id}?siswaId=${item?.siswa_id}&kelasId=${item?.kelas_id}`;
 
             return (
-              <li
+              <div
                 key={item?.pemantauan_id ?? item?.siswa_id ?? index}
-                className="p-4 rounded-2xl block space-y-4  bg-base-200 "
+                className="collapse rounded-2xl border border-base-300 bg-base-100"
               >
+                <input
+                  type="radio"
+                  name="absensi-pemantauan-siswa"
+                  defaultChecked={index === 0}
+                  aria-label={`Absensi ${item?.nama || "-"}`}
+                  className="p-0"
+                />
+
                 {/* STUDENT IDENTITY */}
-                <div className="flex items-start justify-between gap-3">
+                <div className="collapse-title flex items-start justify-between gap-3 p-2">
                   <div
-                    className="flex min-w-0 flex-1 items-start gap-3 collapse-title p-2"
+                    className="flex min-w-0 flex-1 items-start gap-3 p-2"
                     id={`title-${item.siswa_id}`}
                   >
                     <div className="min-w-0 flex-1">
@@ -291,6 +299,13 @@ export default function AbsensiDataPemantauanSiswa({
                         <div className="text-4xl font-thin opacity-30 tabular-nums">
                           0{index + 1}
                         </div>
+
+                        <button
+                          className="btn border-base-300 btn-square btn-xs"
+                          id={`accordion-btn-${item.siswa_id}`}
+                        >
+                          <FaChevronDown />
+                        </button>
                       </div>
                       <div className="w-full flex items-center justify-between">
                         <div>
@@ -483,10 +498,10 @@ export default function AbsensiDataPemantauanSiswa({
                     </div>
                   )}
                 </div>
-              </li>
+              </div>
             );
           })}
-        </ul>
+        </div>
       )}
     </section>
   );
