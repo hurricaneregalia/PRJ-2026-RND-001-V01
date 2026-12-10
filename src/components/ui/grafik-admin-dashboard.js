@@ -84,7 +84,7 @@ export default function GrafikAdminDashboard({
 
         <div className="card bg-base-100 border border-base-300  ">
           <div className="card-body items-center text-center py-12">
-            <div className="w-20 h-20 rounded-box bg-primary text-primary-content flex items-center justify-center text-3xl">
+            <div className="w-20 h-20 rounded-3xl bg-primary text-primary-content flex items-center justify-center text-3xl">
               📊
             </div>
 
@@ -103,7 +103,7 @@ export default function GrafikAdminDashboard({
   return (
     <section className="w-full grid sm:grid-cols-2 grid-cols-1 gap-2 px-4">
       {/* Main Card */}
-      <div className="card bg-base-100 border border-base-300 overflow-hidden">
+      <div className="card bg-base-100 border border-base-300 overflow-hidden rounded-3xl">
         <div className="card-body p-5 sm:p-6">
           {/* Donut Chart */}
           <div className="flex flex-col sm:flex-row items-center gap-6 justify-center">
@@ -138,7 +138,7 @@ export default function GrafikAdminDashboard({
         {data.map((item) => (
           <div
             key={item.key}
-            className="card bg-base-100 border border-base-300  "
+            className="card bg-base-100 border border-base-300 rounded-3xl "
           >
             <div className="card-body p-4 gap-3">
               <div className="flex items-center justify-between">

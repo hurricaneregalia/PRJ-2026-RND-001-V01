@@ -28,6 +28,8 @@ import SidebarMenu from "@/components/ui/sidebar-menu";
 import SpeedDials from "@/components/ui/speed-dials";
 import ProfilDropdown from "@/components/ui/profil-dropdown";
 import Breadcrumbs from "@/components/ui/breadcrumbs";
+import ModalGlobals from "@/components/ui/modal-globals";
+import FooterSection from "@/components/layout/footer-section";
 
 const DEFAULT_LOGO = "/images/logo-sekolah.svg";
 
@@ -157,10 +159,10 @@ export default async function AdminLayout({ children }) {
           <div>
             <Breadcrumbs />
             {children}
-            <footer className=" my-4 p-4 sm:text-start text-center">
-              {sekolah?.nama_sekolah || "Informasi sekolah belum tersedia."} |{" "}
-              {sekolah?.alamat || "Informasi sekolah belum tersedia."}
-            </footer>
+            <FooterSection
+              namaSekolah={sekolah.nama_sekolah}
+              alamatSekolah={sekolah.alamat}
+            />
           </div>
         </div>
 
@@ -178,7 +180,7 @@ export default async function AdminLayout({ children }) {
             </div>
           </div>
         </div>
-      </div>
+      </div>{" "}
       <SpeedDials menus={menus} secondaryMenus={secondaryMenus} />
     </div>
   );

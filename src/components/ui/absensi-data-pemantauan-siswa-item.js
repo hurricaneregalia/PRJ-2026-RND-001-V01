@@ -67,7 +67,7 @@ export default function AbsensiDataPemantauanSiswaItem({
       : null;
 
   return (
-    <div className="collapse collapse-arrow accordion-pemantauan rounded-2xl border border-base-300 bg-base-100 [&.accordion-pemantauan>.collapse-title:after]:top-6">
+    <div className="collapse collapse-arrow accordion-pemantauan rounded-2xl overflow-hidden bg-base-200 [&.accordion-pemantauan>.collapse-title:after]:top-6">
       <input
         type="radio"
         name="absensi-pemantauan-siswa"
@@ -110,7 +110,7 @@ export default function AbsensiDataPemantauanSiswaItem({
               </div>
               <div
                 id={`fast-view-${itemKey}`}
-                className={`flex items-center justify-center ${fastViewColor} rounded-xl py-2 w-20 gap-2`}
+                className={`flex items-center justify-center bg-base-100 ${fastViewColor} rounded-xl py-2 w-20 gap-2`}
               >
                 {fastViewAvailable && (
                   <div className="aspect-square tabular-nums text-center">
@@ -133,13 +133,13 @@ export default function AbsensiDataPemantauanSiswaItem({
         </div>
       </div>
 
-      <div className=" collapse-content" id={`content-${item.siswa_id}`}>
+      <div className=" collapse-content " id={`content-${item.siswa_id}`}>
         <div className="grid grid-cols-1 gap-4 mt-4">
           {/* ATTENDANCE SUMMARY */}
           {(fields.hadir || fields.sakit || fields.izin || fields.alfa) && (
             <div className="grid grid-cols-4 gap-2">
               {fields.hadir && (
-                <div className="rounded-xl bg-success/10 p-2 text-center text-success-content">
+                <div className="rounded-xl bg-base-100 p-2 text-center text-success-content">
                   <p className="text-[10px] font-medium ">Hadir</p>
                   <p className="mt-1 text-lg font-bold tabular-nums">
                     {toNumber(item?.hadir)}
@@ -148,7 +148,7 @@ export default function AbsensiDataPemantauanSiswaItem({
               )}
 
               {fields.sakit && (
-                <div className="rounded-xl bg-info/10 p-2 text-center text-info-content">
+                <div className="rounded-xl bg-base-100 p-2 text-center text-info-content">
                   <p className="text-[10px] font-medium ">Sakit</p>
                   <p className="mt-1 text-lg font-bold tabular-nums ">
                     {toNumber(item?.sakit)}
@@ -157,7 +157,7 @@ export default function AbsensiDataPemantauanSiswaItem({
               )}
 
               {fields.izin && (
-                <div className="rounded-xl bg-warning/10 p-2 text-center text-warning-content">
+                <div className="rounded-xl bg-base-100 p-2 text-center text-warning-content">
                   <p className="text-[10px] font-medium">Izin</p>
                   <p className="mt-1 text-lg font-bold tabular-nums">
                     {toNumber(item?.izin)}
@@ -166,7 +166,7 @@ export default function AbsensiDataPemantauanSiswaItem({
               )}
 
               {fields.alfa && (
-                <div className="rounded-xl bg-error/10 p-2 text-center text-error-content">
+                <div className="rounded-xl bg-base-100 p-2 text-center text-error-content">
                   <p className="text-[10px] font-medium ">Alfa</p>
                   <p className="mt-1 text-lg font-bold tabular-nums">
                     {toNumber(item?.alfa)}
@@ -232,7 +232,7 @@ export default function AbsensiDataPemantauanSiswaItem({
                 <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-base-content/60">
                   <div className="flex items-center gap-2">
                     <FiUser size={14} className="shrink-0" />
-                    Guru:{" "}
+                    Pengajar:{" "}
                   </div>
                   <span className="truncate">
                     {item?.pengajar_id ? (
@@ -267,7 +267,7 @@ export default function AbsensiDataPemantauanSiswaItem({
                 <div className=" flex items-center justify-end w-full text-xs gap-2 mt-4">
                   <Link
                     href={hubungiPengajarHref}
-                    className="btn gap-2 sm:w-fit w-full flex items-center btn-neutral sm:flex-none flex-1"
+                    className="btn gap-2 sm:w-fit w-full flex items-center btn-primary sm:flex-none flex-1"
                   >
                     <FaWhatsapp /> Hubungi Pengajar
                   </Link>

@@ -26,6 +26,8 @@ import Breadcrumb from "@/components/layout/breadcrumb";
 import Breadcrumbs from "@/components/ui/breadcrumbs";
 import StatistikAdminDashboard from "@/components/ui/statistik-admin-dashboard";
 import StatistikDataPengajar from "@/components/ui/statistik-data-pengajar";
+import StatistikAdminMobileIcon from "@/components/ui/statistik-admin-mobile-icon";
+import ModalGlobals from "@/components/ui/modal-globals";
 
 export const instant = false;
 
@@ -365,10 +367,10 @@ export default async function AdminDashboardPage() {
           />
 
           <div
-            className=" grid sm:grid-cols-2 grid-cols-1 gap-10"
+            className=" columns-1 sm:columns-2 gap-x-4 gap-y-10"
             id="modular-layout"
           >
-            <section>
+            <section className="mb-10 break-inside-avoid">
               <h2 className=" font-bold mb-2">Kelas Terjadwal</h2>
               <JadwalKelas
                 data={jadwalData}
@@ -380,7 +382,7 @@ export default async function AdminDashboardPage() {
               />
             </section>
             {kelasTanpaJadwal.length > 0 ? (
-              <section>
+              <section className="mb-10 break-inside-avoid">
                 <h2 className=" font-bold mb-2">Kelas Belum Terjadwal</h2>
                 <JadwalKelas
                   data={kelasTanpaJadwalData}
@@ -389,16 +391,20 @@ export default async function AdminDashboardPage() {
                 />
               </section>
             ) : null}
-            <section>
+            <section className="mb-10 break-inside-avoid">
               <h2 className=" font-bold mb-2">Kuota Kelas</h2>
               <StatistikDataPengajar data={pengajarData} />
             </section>
 
-            <section>
+            <section className="mb-10 break-inside-avoid">
               <h2 className=" font-bold mb-2">Pemantauan</h2>
 
-              <AbsensiDataPemantauanSiswa data={pemantauanData} />
+              <AbsensiDataPemantauanSiswa
+                data={pemantauanData}
+                showFields={{ pengurutan: true }}
+              />
             </section>
+            <ModalGlobals />
           </div>
         </div>
       </div>

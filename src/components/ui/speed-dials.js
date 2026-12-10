@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { BiMenu } from "react-icons/bi";
+import ThemeController from "./theme-controller";
 
 function closeSpeedDial(event) {
   const fab = event.currentTarget.closest(".fab");
@@ -23,13 +24,15 @@ export default function SpeedDials({ menus = [], secondaryMenus = [] }) {
         <div
           tabIndex={0}
           role="button"
-          className="btn btn-lg btn-circle btn-primary"
+          className="btn btn-lg btn-circle btn-primary border border-base-100 shadow-xl"
         >
           <BiMenu />
         </div>
 
         <div className="fab-close">
-          <span className="btn btn-circle btn-lg btn-error">✕</span>
+          <span className="btn btn-circle btn-lg btn-error  border border-base-100 shadow-xl">
+            ✕
+          </span>
         </div>
 
         {menus.map((menu, index) => (
@@ -61,6 +64,9 @@ export default function SpeedDials({ menus = [], secondaryMenus = [] }) {
             </Link>
           </div>
         ))}
+        <div className="btn cursor-pointer text-primary bg-primary-content border-none flex gap-2 items-center">
+          <span>Tema</span> <ThemeController />
+        </div>
       </div>
     </div>
   );

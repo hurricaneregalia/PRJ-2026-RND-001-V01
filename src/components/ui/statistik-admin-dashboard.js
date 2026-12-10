@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 
 import { BiCalendarCheck, BiCalendarX, BiTrendingUp } from "react-icons/bi";
@@ -133,7 +131,6 @@ export default function StatistikAdminDashboard({
                     </p>
                   </div>
                 </div>
-
                 {/* VALUE */}
                 <div className="flex shrink-0 items-center gap-2">
                   <span className="text-xl font-bold tabular-nums text-base-content">
