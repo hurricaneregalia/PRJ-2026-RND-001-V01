@@ -10,7 +10,7 @@ export default function SidebarMenu({ menus = [] }) {
             className="is-drawer-close:tooltip group is-drawer-close:tooltip-right bg-base-100 py-3 hover:bg-primary hover:text-primary-content flex items-center gap-2"
             data-tip={menu.title}
           >
-            <span className=" opacity-50 group-hover:opacity-100 text-2xl">
+            <span className=" opacity-50 group-hover:opacity-100 text-lg">
               {menu.icon}
             </span>
 

@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 
 import { requireActiveAdmin } from "@/lib/admin-auth";
+import { invalidateAbsensiSnapshot } from "@/lib/absensi-snapshot-cache";
 import { createAbsensi } from "@/repositories/absensi-repository";
 import { createAbsensiDetail } from "@/repositories/absensi-detail-repository";
 import { getKelasById, listKelas } from "@/repositories/kelas-repository";
@@ -235,6 +236,8 @@ export default async function TambahAbsensiPage({ searchParams }) {
       status_absensi: "final",
       created_by: adminId,
     });
+
+    invalidateAbsensiSnapshot();
 
     await recordAuditCreate({
       tableName: "absensi",

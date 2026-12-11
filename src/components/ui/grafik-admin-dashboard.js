@@ -43,6 +43,7 @@ const STATUS_CONFIG = [
 export default function GrafikAdminDashboard({
   detailFinal = [],
   persentaseByStatus = {},
+  totalSiswa = 0,
 }) {
   const data = useMemo(() => {
     return STATUS_CONFIG.map((status) => ({
@@ -128,7 +129,7 @@ export default function GrafikAdminDashboard({
             </div>
           </div>
           <span className="text-sm font-medium mx-auto mt-4">
-            Jumlah {totalData.toLocaleString("id-ID")} siswa
+            Jumlah {totalSiswa.toLocaleString("id-ID")} siswa
           </span>
         </div>
       </div>

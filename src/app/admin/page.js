@@ -1,5 +1,3 @@
-import Link from "next/link";
-
 import { connection } from "next/server";
 
 import { listAbsensi } from "@/repositories/absensi-repository";
@@ -7,27 +5,17 @@ import { listAbsensiDetail } from "@/repositories/absensi-detail-repository";
 import { listKelas } from "@/repositories/kelas-repository";
 import { listKelasSiswa } from "@/repositories/kelas-siswa-repository";
 import { listSiswa } from "@/repositories/siswa-repository";
-import MonitoringList from "@/components/ui/monitoring-list";
 import { listJadwal } from "@/repositories/jadwal-repository";
 import { listUsers } from "@/repositories/user-repository";
-import LinkDetail from "@/components/ui/link-detail";
-import ClassCard from "@/components/ui/class-card";
-import AdminList from "@/components/ui/admin-list";
-import ClassCapacityLabel from "@/components/ui/class-capacity-label";
-
 import { todayDate } from "@/lib/date-time";
-import TeacherCapacityLabel from "@/components/ui/teacher-capacity-label";
-import DaftarKelas from "@/components/ui/daftar-kelas";
-import DaftarPengajar from "@/components/ui/daftar-pengajar";
 import JadwalKelas from "@/components/ui/jadwal-kelas";
 import AbsensiDataPemantauanSiswa from "@/components/ui/absensi-data-pemantauan-siswa";
 import GrafikAdminDashboard from "@/components/ui/grafik-admin-dashboard";
-import Breadcrumb from "@/components/layout/breadcrumb";
-import Breadcrumbs from "@/components/ui/breadcrumbs";
 import StatistikAdminDashboard from "@/components/ui/statistik-admin-dashboard";
 import StatistikDataPengajar from "@/components/ui/statistik-data-pengajar";
-import StatistikAdminMobileIcon from "@/components/ui/statistik-admin-mobile-icon";
-import ModalGlobals from "@/components/ui/modal-globals";
+import TitleH2 from "@/components/ui/title-h2";
+import SectionWrapper from "@/components/layout/section-wrapper";
+import TitleH1 from "@/components/ui/title-h1";
 
 export const instant = false;
 
@@ -347,15 +335,57 @@ export default async function AdminDashboardPage() {
     };
   });
 
+  const statusHariIniBySiswaKelas = new Map();
+
+  for (const item of detailFinal) {
+    const absensiItem = finalAbsensiById.get(item.absensi_id);
+
+    if (!absensiItem || absensiItem.tanggal !== today) {
+      continue;
+    }
+
+    const key = `${item.siswa_id}|${absensiItem.kelas_id}`;
+
+    if (!statusHariIniBySiswaKelas.has(key)) {
+      statusHariIniBySiswaKelas.set(key, item.status_kehadiran);
+    }
+  }
+
+  const statusSiswaData = memberships
+    .filter((item) => item.status_keanggotaan === "aktif")
+    .map((item) => {
+      const siswaItem = siswaById.get(item.siswa_id) ?? null;
+      const kelasItem = kelasById.get(item.kelas_id) ?? null;
+      const pengajar = kelasItem ? userById.get(kelasItem.pengajar_id) : null;
+      const statusKey = `${item.siswa_id}|${item.kelas_id}`;
+      const statusCounts = statusBySiswaKelas.get(statusKey);
+      const latestStatus = latestStatusBySiswaKelas.get(statusKey);
+
+      return {
+        siswa_id: item.siswa_id,
+        kelas_id: item.kelas_id,
+        nama: siswaItem?.nama || item.siswa_id,
+        nis: siswaItem?.nis || "-",
+        kelas: kelasItem?.nama_kelas || "-",
+        pengajar: pengajar?.name || "-",
+        hadir: statusCounts?.hadir ?? 0,
+        izin: statusCounts?.izin ?? 0,
+        sakit: statusCounts?.sakit ?? 0,
+        alfa: statusCounts?.alfa ?? 0,
+        tanggal: latestStatus?.absensi?.tanggal ?? null,
+        statusHariIni: statusHariIniBySiswaKelas.get(statusKey) ?? null,
+      };
+    })
+    .sort((a, b) => b.alfa - a.alfa || a.nama.localeCompare(b.nama, "id"));
+
   return (
     <main>
-      <header className=" mb-5 mt-1 px-4">
-        <h1 className=" font-bold">Dashboard</h1>
-      </header>
+      <TitleH1>Dashboard</TitleH1>
       <div className=" grid grid-cols-1 gap-6">
         <GrafikAdminDashboard
           detailFinal={detailFinal}
           persentaseByStatus={persentaseByStatus}
+          totalSiswa={siswa.length}
         />
         <div className="grid grid-cols-1 gap-10 bg-base-100 p-6 rounded-4xl">
           <StatistikAdminDashboard
@@ -366,12 +396,12 @@ export default async function AdminDashboardPage() {
             persentaseHariIni={persentaseHariIni}
           />
 
-          <div
+          <SectionWrapper
             className=" columns-1 sm:columns-2 gap-x-4 gap-y-10"
             id="modular-layout"
           >
-            <section className="mb-10 break-inside-avoid">
-              <h2 className=" font-bold mb-2">Kelas Terjadwal</h2>
+            <div className="mb-10 break-inside-avoid">
+              <TitleH2>Kelas Terjadwal</TitleH2>
               <JadwalKelas
                 data={jadwalData}
                 showFields={{
@@ -380,32 +410,31 @@ export default async function AdminDashboardPage() {
                   pengajar: false,
                 }}
               />
-            </section>
+            </div>
             {kelasTanpaJadwal.length > 0 ? (
-              <section className="mb-10 break-inside-avoid">
-                <h2 className=" font-bold mb-2">Kelas Belum Terjadwal</h2>
+              <div className="mb-10 break-inside-avoid">
+                <TitleH2>Kelas Belum Terjadwal</TitleH2>
                 <JadwalKelas
                   data={kelasTanpaJadwalData}
                   showFields={{ sorting: false }}
                   secId="jadwal-short2"
                 />
-              </section>
+              </div>
             ) : null}
-            <section className="mb-10 break-inside-avoid">
-              <h2 className=" font-bold mb-2">Kuota Kelas</h2>
+            <div className="mb-10 break-inside-avoid">
+              <TitleH2>Kuota Kelas</TitleH2>
               <StatistikDataPengajar data={pengajarData} />
-            </section>
+            </div>
 
-            <section className="mb-10 break-inside-avoid">
-              <h2 className=" font-bold mb-2">Pemantauan</h2>
-
+            <div className="mb-10 break-inside-avoid">
+              <TitleH2>Pemantauan</TitleH2>
               <AbsensiDataPemantauanSiswa
                 data={pemantauanData}
-                showFields={{ pengurutan: true }}
+                showFields={{ pengurutan: false }}
+                sortByAlfa={true}
               />
-            </section>
-            <ModalGlobals />
-          </div>
+            </div>
+          </SectionWrapper>
         </div>
       </div>
     </main>

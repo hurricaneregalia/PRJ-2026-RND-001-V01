@@ -1,11 +1,14 @@
-import Link from "next/link";
-
 import { connection } from "next/server";
 
 import { listJadwal } from "@/repositories/jadwal-repository";
 import { listKelas } from "@/repositories/kelas-repository";
 import { listUsers } from "@/repositories/user-repository";
 import JadwalKelas from "@/components/ui/jadwal-kelas";
+import SectionWrapper from "@/components/layout/section-wrapper";
+import TitleH1 from "@/components/ui/title-h1";
+import DataJadwal from "@/components/ui/data-jadwal";
+import TotalJadwal from "@/components/ui/total-jadwal";
+import LinkTambahData from "@/components/ui/link-tambah-data";
 
 export const instant = false;
 
@@ -43,32 +46,12 @@ export default async function DaftarJadwalPage() {
 
   return (
     <main>
-      <header>
-        <h1>Manajemen Jadwal</h1>
-        <p>
-          <Link href="/admin">Dashboard</Link> /{" "}
-          <Link href="/admin/jadwal">Manajemen Jadwal</Link>
-        </p>
-        <p>Kelola jadwal kegiatan belajar seluruh kelas.</p>
-        <p>
-          <Link href="/admin/jadwal/tambah">+ Tambah Jadwal</Link>
-        </p>
-      </header>
-
-      <section>
-        <h2>Ringkasan</h2>
-        <ul>
-          <li>Total jadwal: {jadwal.length}</li>
-          <li>Jadwal aktif: {aktif.length}</li>
-          <li>Jadwal tidak aktif: {nonaktif.length}</li>
-          <li>Jumlah kelas yang memiliki jadwal: {kelasIds.size}</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2>Daftar Jadwal</h2>
-        <JadwalKelas data={jadwalData} />
-      </section>
+      <TitleH1>Daftar Jadwal</TitleH1>
+      <SectionWrapper>
+        <TotalJadwal totalJadwal={jadwalData.length} />
+        <LinkTambahData hrefLink="/admin/jadwal/tambah" textLink="Jadwal" />
+        <DataJadwal data={jadwalData} />
+      </SectionWrapper>
     </main>
   );
 }

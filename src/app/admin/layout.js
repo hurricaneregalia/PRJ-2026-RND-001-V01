@@ -110,14 +110,14 @@ export default async function AdminLayout({ children }) {
     },
   ];
   return (
-    <div className="bg-primary">
+    <div className="bg-primary min-h-screen">
       <div className="drawer lg:drawer-open">
         <input
           id="my-drawer-4"
           type="checkbox"
           className="drawer-toggle inline"
         />
-        <div className="drawer-content">
+        <div className="drawer-content flex min-h-screen flex-col">
           {/* Navbar */}
           <nav className="navbar w-full text-primary-content bg-primary">
             <div className="flex-1 flex items-center gap-2">
@@ -145,9 +145,21 @@ export default async function AdminLayout({ children }) {
               <span className="sm:block hidden">{dbUser?.name || user.id}</span>
               <ProfilDropdown
                 logoutBtn={
-                  <form action={logout}>
-                    <button type="submit">Logout</button>
-                  </form>
+                  <ModalGlobals
+                    title="Konfirmasi Logout"
+                    contentText="Apakah Anda yakin ingin keluar dari akun ini?"
+                    btnText="Logout"
+                    modalType="warning"
+                    cancelLabel="Batal"
+                    triggerClassName=""
+                    actions={
+                      <form action={logout}>
+                        <button type="submit" className="btn btn-error">
+                          Logout
+                        </button>
+                      </form>
+                    }
+                  />
                 }
                 dbUser={dbUser}
                 user={user}
@@ -156,7 +168,7 @@ export default async function AdminLayout({ children }) {
             </div>
           </nav>
           {/* Page content here */}
-          <div>
+          <div className="flex flex-1 flex-col">
             <Breadcrumbs />
             {children}
             <FooterSection

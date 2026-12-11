@@ -12,6 +12,8 @@ import { listPemantauan } from "@/repositories/pemantauan-ketidakhadiran-reposit
 import { todayDate } from "@/lib/date-time";
 import MonitoringList from "@/components/ui/monitoring-list";
 import AbsensiDataPemantauanSiswa from "@/components/ui/absensi-data-pemantauan-siswa";
+import TitleH1 from "@/components/ui/title-h1";
+import SectionWrapper from "@/components/layout/section-wrapper";
 
 function shiftDate(dateText, days) {
   const date = new Date(`${dateText}T00:00:00`);
@@ -228,19 +230,8 @@ export default async function DaftarPemantauanPage() {
 
   return (
     <main>
-      <header>
-        <h1>Pemantauan</h1>
-        <p>
-          <Link href="/admin">Dashboard</Link> /{" "}
-          <Link href="/admin/pemantauan">Pemantauan Ketidakhadiran</Link>
-        </p>
-        <p>
-          Menampilkan siswa dengan jumlah alfa pada 30 hari terakhir, ambang
-          lebih dari 2.
-        </p>
-      </header>
-
-      <section>
+      <TitleH1>Pemantauan</TitleH1>
+      <SectionWrapper>
         <AbsensiDataPemantauanSiswa
           data={siswaAlfaTinggi}
           sortBy="alfa"
@@ -258,7 +249,7 @@ export default async function DaftarPemantauanPage() {
             edit: true,
           }}
         />
-      </section>
+      </SectionWrapper>
     </main>
   );
 }

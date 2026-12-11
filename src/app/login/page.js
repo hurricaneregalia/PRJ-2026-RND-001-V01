@@ -1,8 +1,4 @@
-import Link from "next/link";
-
 import { signIn } from "@/auth";
-import ModalGlobals from "@/components/ui/modal-globals";
-import FooterSection from "@/components/layout/footer-section";
 
 export const metadata = {
   title: "Login",
@@ -34,10 +30,6 @@ export default function LoginPage() {
           <li>Gunakan akun Google yang telah memiliki izin akses.</li>
         </ul>
       </section>
-      <FooterSection
-        namaSekolah="© 2026 Sistem Informasi Bimbingan Belajar"
-        alamatSekolah="Hubungi administrator jika mengalami kendala saat masuk."
-      />
     </main>
   );
 }

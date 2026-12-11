@@ -1,6 +1,15 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+
+const subscribe = () => () => {};
+const getSnapshot = () => true;
+const getServerSnapshot = () => false;
+
+function useMounted() {
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+}
 
 const MODAL_TYPES = {
   default: "bg-base-200 text-base-content",
@@ -31,6 +40,7 @@ export default function ModalGlobals({
   className = "",
 }) {
   const dialogRef = useRef(null);
+  const mounted = useMounted();
   const uniqueId = useId();
   const dialogId = id || `modal-${uniqueId.replace(/:/g, "")}`;
   const titleId = `${dialogId}-title`;
@@ -55,7 +65,7 @@ export default function ModalGlobals({
     } else if (!open && dialog.open) {
       dialog.close();
     }
-  }, [isControlled, open]);
+  }, [isControlled, mounted, open]);
 
   const closeModal = () => {
     const dialog = dialogRef.current;
@@ -95,8 +105,77 @@ export default function ModalGlobals({
     }
   };
 
+  const dialog = (
+    <dialog
+      ref={dialogRef}
+      id={dialogId}
+      className="modal"
+      aria-labelledby={titleId}
+      onClose={handleClose}
+    >
+      <div
+        className={`modal-box max-h-[90vh] overflow-y-auto p-0 ${className}`}
+      >
+        <div className={`relative px-4 py-3 pr-14 ${variantClass}`}>
+          <h3 id={titleId} className="text-lg font-bold">
+            {title}
+          </h3>
+
+          <button
+            type="button"
+            className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2 hover:btn-error"
+            onClick={closeModal}
+            aria-label="Tutup modal"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="p-4">
+          {children !== null && children !== undefined ? (
+            children
+          ) : (
+            <p>{contentText}</p>
+          )}
+        </div>
+
+        {hasActions && (
+          <div className="flex flex-wrap items-center justify-end gap-2 px-4 pb-4">
+            {cancelLabel && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={handleCancel}
+              >
+                {cancelLabel}
+              </button>
+            )}
+
+            {actions}
+
+            {confirmLabel && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleConfirm}
+              >
+                {confirmLabel}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {closeOnBackdrop && (
+        <form method="dialog" className="modal-backdrop">
+          <button aria-label="Tutup modal">close</button>
+        </form>
+      )}
+    </dialog>
+  );
+
   return (
-    <div>
+    <>
       {showTrigger && (
         <button
           type="button"
@@ -109,72 +188,7 @@ export default function ModalGlobals({
         </button>
       )}
 
-      <dialog
-        ref={dialogRef}
-        id={dialogId}
-        className="modal"
-        aria-labelledby={titleId}
-        onClose={handleClose}
-      >
-        <div
-          className={`modal-box max-h-[90vh] overflow-y-auto p-0 ${className}`}
-        >
-          <div className={`relative px-4 py-3 pr-14 ${variantClass}`}>
-            <h3 id={titleId} className="text-lg font-bold">
-              {title}
-            </h3>
-
-            <button
-              type="button"
-              className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2 hover:btn-error"
-              onClick={closeModal}
-              aria-label="Tutup modal"
-            >
-              ✕
-            </button>
-          </div>
-
-          <div className="p-4">
-            {children !== null && children !== undefined ? (
-              children
-            ) : (
-              <p>{contentText}</p>
-            )}
-          </div>
-
-          {hasActions && (
-            <div className="flex flex-wrap items-center justify-end gap-2 px-4 pb-4">
-              {cancelLabel && (
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={handleCancel}
-                >
-                  {cancelLabel}
-                </button>
-              )}
-
-              {actions}
-
-              {confirmLabel && (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={handleConfirm}
-                >
-                  {confirmLabel}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-
-        {closeOnBackdrop && (
-          <form method="dialog" className="modal-backdrop">
-            <button aria-label="Tutup modal">close</button>
-          </form>
-        )}
-      </dialog>
-    </div>
+      {mounted ? createPortal(dialog, document.body) : null}
+    </>
   );
 }

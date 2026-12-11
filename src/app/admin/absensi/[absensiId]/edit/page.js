@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 
 import { requireActiveAdmin } from "@/lib/admin-auth";
+import { invalidateAbsensiSnapshot } from "@/lib/absensi-snapshot-cache";
 import {
   getAbsensiById,
   updateAbsensi,
@@ -227,6 +228,8 @@ export default async function EditAbsensiPage({ params }) {
       topik,
       status_absensi: "final",
     });
+
+    invalidateAbsensiSnapshot();
 
     for (const item of preparedDetails) {
       await updateAbsensiDetail(item.absensiDetailId, {

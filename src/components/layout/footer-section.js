@@ -7,7 +7,7 @@ export default function FooterSection({
   alamatSekolah = "Alamat sekolah Jl. Lorem ipsum dolores no 123",
 }) {
   return (
-    <footer className=" my-4 p-4 lg:text-start text-center">
+    <footer className="mt-auto p-4 lg:text-start text-center">
       {namaSekolah} | {alamatSekolah}
       <FooterTesting />
     </footer>

@@ -1,4 +1,5 @@
 import { ABSENSI_STATUSES } from '@/lib/domain-constants';
+import { invalidateAbsensiSnapshot } from '@/lib/absensi-snapshot-cache';
 import {
   ConflictError,
   DataIntegrityError,
@@ -322,6 +323,7 @@ export async function updateTeacherAbsensiBatch(input) {
         states: baseline,
       });
       if (initial.status === 'matched') {
+        invalidateAbsensiSnapshot();
         return { status: 'already_applied', data: { auditIds } };
       }
       if (initial.status === 'partial' || initial.status === 'mismatch') {
@@ -344,6 +346,7 @@ export async function updateTeacherAbsensiBatch(input) {
 
       try {
         await commitAttendanceBatch(request.payload);
+        invalidateAbsensiSnapshot();
       } catch (error) {
         if (!(error instanceof SheetOperationError)) throw error;
         const observed = await readStates();
@@ -352,6 +355,7 @@ export async function updateTeacherAbsensiBatch(input) {
           states: observed,
         });
         if (check.status === 'matched') {
+          invalidateAbsensiSnapshot();
           return {
             status: 'already_applied',
             data: { auditIds: request.resolvedAuditIds },
@@ -364,15 +368,23 @@ export async function updateTeacherAbsensiBatch(input) {
         assertSameRows(baseline.detail, observed.detail, submittedIds);
         assertSameAuditTail(baseline.audit, observed.audit);
         await commitAttendanceBatch(request.payload);
+        invalidateAbsensiSnapshot();
       }
 
       const final = verifyCommitted({
         ...request.verifyArgs,
         states: await readStates(),
       });
-      return final.status === 'matched'
-        ? { status: 'ok', data: { auditIds: request.resolvedAuditIds } }
-        : conflict('readback_mismatch', final);
+
+      if (final.status === 'matched') {
+        invalidateAbsensiSnapshot();
+        return {
+          status: 'ok',
+          data: { auditIds: request.resolvedAuditIds },
+        };
+      }
+
+      return conflict('readback_mismatch', final);
     });
   } catch (error) {
     if (error instanceof ConflictError) {

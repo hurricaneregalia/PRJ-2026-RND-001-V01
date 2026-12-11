@@ -2,16 +2,22 @@ import Link from "next/link";
 
 import { connection } from "next/server";
 
-import { listAbsensi } from "@/repositories/absensi-repository";
 import { listAbsensiDetail } from "@/repositories/absensi-detail-repository";
 import { listKelas } from "@/repositories/kelas-repository";
 import { listJadwal } from "@/repositories/jadwal-repository";
 import { listKelasSiswa } from "@/repositories/kelas-siswa-repository";
 import { listSiswa } from "@/repositories/siswa-repository";
 import { listUsers } from "@/repositories/user-repository";
-import AbsensiDataSiswa from "@/components/ui/absensi-data-siswa";
-import AbsensiDataKelas from "@/components/ui/absensi-data-kelas";
-import StatistikData from "@/components/ui/statistik-data";
+import {
+  ABSENSI_BATCH_SIZE,
+  encodeAbsensiCursor,
+  getAbsensiSnapshot,
+} from "@/lib/absensi-snapshot-cache";
+import DataAbsensi from "@/components/ui/data-absensi";
+import StatistikDataSiswa from "@/components/ui/statistik-data-siswa";
+import SectionWrapper from "@/components/layout/section-wrapper";
+import TitleH2 from "@/components/ui/title-h2";
+import TitleH1 from "@/components/ui/title-h1";
 
 export const instant = false;
 
@@ -21,9 +27,10 @@ export const metadata = {
 
 export default async function DaftarAbsensiPage() {
   await connection();
-  const absensi = await listAbsensi();
   const detail = await listAbsensiDetail();
   const kelas = await listKelas();
+  const snapshot = await getAbsensiSnapshot({ kelas });
+  const absensi = snapshot.records;
   const users = await listUsers();
   const userById = new Map(users.map((item) => [item.user_id, item]));
   const jadwal = await listJadwal();
@@ -135,141 +142,31 @@ export default async function DaftarAbsensiPage() {
     countByAbsensi.set(item.absensi_id, current);
   });
 
-  const absensiTerbaru = [...absensi]
-    .sort((a, b) =>
-      String(b.tanggal || "").localeCompare(String(a.tanggal || "")),
-    )
-    .slice(0, 10);
-  const rekapDetailTerbaru = detail
-    .filter((item) => finalAbsensiIds.has(item.absensi_id))
-    .map((item) => ({
-      detail: item,
-      createdAt: absensiById.get(item.absensi_id)?.created_at || "",
-    }))
-    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
-    .slice(0, 10);
+  const absensiTerbaru = absensi.slice(0, ABSENSI_BATCH_SIZE).map((item) => ({
+    ...item,
+    nama_kelas: kelasById.get(item.kelas_id)?.nama_kelas || "",
+  }));
+  const initialCursor =
+    absensiTerbaru.length > 0
+      ? encodeAbsensiCursor(snapshot, absensiTerbaru[absensiTerbaru.length - 1])
+      : null;
+  const hasMoreAbsensi = absensi.length > absensiTerbaru.length;
 
   return (
     <main>
-      <header>
-        <h1>Data Absensi</h1>
-        <p>Kelola dan pantau catatan kehadiran siswa.</p>
-        <p>
-          <Link href="/admin">Dashboard</Link> /{" "}
-          <Link href="/admin/absensi">Manajemen Absensi</Link>
-        </p>
-        <p>
-          <Link href="/admin/absensi/tambah">+ Input Absensi</Link>
-        </p>
-      </header>
-
-      <section>
-        <h2>Statistik Utama</h2>
-        <StatistikData
-          data={{
-            hadir: counts.hadir,
-            sakit: counts.sakit,
-            izin: counts.izin,
-            alfa: counts.alfa,
-            totalSiswa: siswa.length,
-            lakiLaki: jumlahLakiLaki,
-            perempuan: jumlahPerempuan,
-          }}
+      <TitleH1>Data Absensi</TitleH1>
+      <SectionWrapper>
+        <StatistikDataSiswa
+          totalSiswa={siswa.length}
+          jumlahLakiLaki={jumlahLakiLaki}
+          jumlahPerempuan={jumlahPerempuan}
         />
-      </section>
-
-      <section>
-        <h2>Daftar Absensi</h2>
-        <AbsensiDataKelas
-          showFields={{ kuotaKelas: false, kuotaPengajar: false }}
-          data={absensiTerbaru.map((item) => {
-            const kelasItem = kelasById.get(item.kelas_id);
-            const itemCounts = countByAbsensi.get(item.absensi_id) || {
-              hadir: 0,
-              izin: 0,
-              sakit: 0,
-              alfa: 0,
-            };
-
-            return {
-              absensi_id: item.absensi_id,
-              tanggal: item.tanggal,
-              kelas_id: item.kelas_id,
-              kelas: kelasItem?.nama_kelas || item.kelas_id,
-              guru:
-                userById.get(kelasItem?.pengajar_id)?.name ||
-                kelasItem?.pengajar_id ||
-                "-",
-              guru_id: kelasItem?.pengajar_id || null,
-              ruangan: jadwalByKelas.get(item.kelas_id)?.ruangan || "-",
-              kuotaKelas: Math.max(
-                0,
-                Number(kelasById.get(item.kelas_id)?.kapasitas || 0) -
-                  (activeCountByKelas.get(item.kelas_id) || 0),
-              ),
-              kuotaPengajar: Math.max(
-                0,
-                Number(
-                  userById.get(kelasById.get(item.kelas_id)?.pengajar_id)
-                    ?.limit_kelas || 0,
-                ) -
-                  (kelasCountByPengajar.get(
-                    kelasById.get(item.kelas_id)?.pengajar_id,
-                  ) || 0),
-              ),
-              catatan: item.topik || "-",
-              siswa: detailCountByAbsensi.get(item.absensi_id) || 0,
-              hadir: itemCounts.hadir,
-              sakit: itemCounts.sakit,
-              izin: itemCounts.izin,
-              alfa: itemCounts.alfa,
-            };
-          })}
+        <DataAbsensi
+          data={absensiTerbaru}
+          initialCursor={initialCursor}
+          initialHasMore={hasMoreAbsensi}
         />
-        <p>
-          <Link href="/admin/absensi/kelas">Lihat lebih banyak</Link>
-        </p>
-      </section>
-
-      <section>
-        <h2>Rekap Kehadiran Siswa</h2>
-        <AbsensiDataSiswa
-          data={rekapDetailTerbaru.map(({ detail: item }) => {
-            const siswaItem = siswaById.get(item.siswa_id);
-            const rekap = rekapBySiswa.get(item.siswa_id);
-            const kelasId =
-              activeMembershipBySiswa.get(item.siswa_id)?.kelas_id || null;
-            const pengajarItem = userById.get(
-              kelasById.get(kelasId)?.pengajar_id,
-            );
-
-            return {
-              siswa_id: item.siswa_id,
-              nis: siswaItem?.nis || "-",
-              kelas: kelasById.get(kelasId)?.nama_kelas || "-",
-              kelas_id: kelasId,
-              pengajar: pengajarItem?.name || "",
-              pengajar_id: pengajarItem?.user_id ?? null,
-              nama: siswaItem?.nama || item.siswa_id,
-              tanggal: absensiById.get(item.absensi_id)?.created_at || "",
-              hadir: rekap?.hadir || 0,
-              sakit: rekap?.sakit || 0,
-              izin: rekap?.izin || 0,
-              alfa: rekap?.alfa || 0,
-              statusTerakhir:
-                statusTerakhirBySiswa.get(item.siswa_id)?.status || "",
-              statusKehadiran: item.status_kehadiran,
-            };
-          })}
-          showFields={{
-            tanggal: true,
-          }}
-          sortBy="tanggal"
-        />
-        <p>
-          <Link href="/admin/absensi/siswa">Lihat lebih banyak</Link>
-        </p>
-      </section>
+      </SectionWrapper>
     </main>
   );
 }

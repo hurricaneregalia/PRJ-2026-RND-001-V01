@@ -22,12 +22,13 @@ import {
 } from "@/repositories/audit-log-repository";
 import { assertRecordId } from "@/lib/id-generator";
 import { ID_PREFIXES } from "@/lib/sheet-schema";
+import { todayDate } from "@/lib/date-time";
+import { JENIS_KELAMIN, SISWA_STATUSES } from "@/lib/domain-constants";
 import { assertKnownFormFields } from "@/lib/server-action-form";
 import { optionalDate, optionalEnum, optionalString, requireEnum, requireString } from "@/lib/validation";
 import { ConflictError } from "@/lib/data-errors";
 import { getUserById } from "@/repositories/user-repository";
 import { readKapasitas, assertCapacity, activeMembershipCount } from "@/lib/capacity";
-import { generateOperationId } from "@/lib/operation-id";
 
 export const instant = false;
 
@@ -262,52 +263,53 @@ export default async function EditSiswaPage({ params }) {
         });
       }
     }
-  }
 
-  // Tahap 7: Read-back verification setelah mutasi domain selesai
-  // Baca state aktual dari spreadsheet untuk memverifikasi hasil penyimpanan
-  const currentSiswa = await getSiswaById(normalizedSiswaId);
-  // Verifikasi: data siswa harus ada dan status harus aktif
-  const dataAda = currentSiswa && currentSiswa.siswa_id === normalizedSiswaId;
-  const statusAktif = currentSiswa && currentSiswa.status === 'aktif';
-  
-  if (dataAda && statusAktif) {
-    // Semua mutasi domain berhasil (data ada dan status aktif)
-    // Lanjutkan dengan revalidatePath dan redirect
-    revalidatePath("/admin/siswa");
-    revalidatePath(`/admin/siswa/${normalizedSiswaId}`);
-    redirect(`/admin/siswa/${normalizedSiswaId}`);
-  } else if (dataAda && !statusAktif) {
-    // Data siswa terbuat tapi status tidak aktif
-    // Catat ke audit log dengan recovery_status partial
-    await recordAuditUpdate({
-      tableName: "siswa",
-      recordId: normalizedSiswaId,
-      userId: adminId,
-      before: {},
-      after: currentSiswa,
-      note: "Partial write: data terbuat tapi status bukan aktif",
-    });
-    // Kembalikan user dengan status partial
-    revalidatePath("/admin/siswa");
-    revalidatePath(`/admin/siswa/${normalizedSiswaId}`);
-    redirect(`/admin/siswa/${normalizedSiswaId}?status=partial`);
-  } else {
-    // Mutasi gagal total, data tidak terbaca kembali
-    // Recovery required - catat ke audit log
-    await recordAuditUpdate({
-      tableName: "siswa",
-      recordId: normalizedSiswaId,
-      userId: adminId,
-      before: {},
-      after: {},
-      note: "Recovery required: mutasi siswa gagal total, perlu intervensi manual",
-    });
-    revalidatePath("/admin/siswa");
-    revalidatePath(`/admin/siswa/${normalizedSiswaId}`);
-    redirect(`/admin/siswa/${normalizedSiswaId}?status=recovery_required`);
+    // Tahap 7: Read-back verification setelah mutasi domain selesai
+    // Baca state aktual dari spreadsheet untuk memverifikasi hasil penyimpanan
+    const siswaTerverifikasi = await getSiswaById(normalizedSiswaId);
+    // Verifikasi: data siswa harus ada dan status harus aktif
+    const dataAda =
+      siswaTerverifikasi && siswaTerverifikasi.siswa_id === normalizedSiswaId;
+    const statusAktif =
+      siswaTerverifikasi && siswaTerverifikasi.status === "aktif";
+
+    if (dataAda && statusAktif) {
+      // Semua mutasi domain berhasil (data ada dan status aktif)
+      // Lanjutkan dengan revalidatePath dan redirect
+      revalidatePath("/admin/siswa");
+      revalidatePath(`/admin/siswa/${normalizedSiswaId}`);
+      redirect(`/admin/siswa/${normalizedSiswaId}`);
+    } else if (dataAda && !statusAktif) {
+      // Data siswa terbuat tapi status tidak aktif
+      // Catat ke audit log dengan recovery_status partial
+      await recordAuditUpdate({
+        tableName: "siswa",
+        recordId: normalizedSiswaId,
+        userId: adminId,
+        before: {},
+        after: siswaTerverifikasi,
+        note: "Partial write: data terbuat tapi status bukan aktif",
+      });
+      // Kembalikan user dengan status partial
+      revalidatePath("/admin/siswa");
+      revalidatePath(`/admin/siswa/${normalizedSiswaId}`);
+      redirect(`/admin/siswa/${normalizedSiswaId}?status=partial`);
+    } else {
+      // Mutasi gagal total, data tidak terbaca kembali
+      // Recovery required - catat ke audit log
+      await recordAuditUpdate({
+        tableName: "siswa",
+        recordId: normalizedSiswaId,
+        userId: adminId,
+        before: {},
+        after: {},
+        note: "Recovery required: mutasi siswa gagal total, perlu intervensi manual",
+      });
+      revalidatePath("/admin/siswa");
+      revalidatePath(`/admin/siswa/${normalizedSiswaId}`);
+      redirect(`/admin/siswa/${normalizedSiswaId}?status=recovery_required`);
+    }
   }
-}
 
   return (
     <main>

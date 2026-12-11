@@ -107,10 +107,18 @@ export default function AbsensiDataPemantauanSiswaItem({
                     NIS: {item.nis}
                   </p>
                 )}
+                {fields.kelas && item?.kelas && (
+                  <p className="mt-0.5 text-xs text-base-content/50">
+                    Kelas:{" "}
+                    <span className="truncate">
+                      {item?.kelas_id ? <> {item.kelas}</> : item.kelas}
+                    </span>
+                  </p>
+                )}
               </div>
               <div
                 id={`fast-view-${itemKey}`}
-                className={`flex items-center justify-center bg-base-100 ${fastViewColor} rounded-xl py-2 w-20 gap-2`}
+                className={`flex items-center justify-center bg-base-100 ${fastViewColor} rounded-full py-2 w-20 aspect-square gap-2`}
               >
                 {fastViewAvailable && (
                   <div className="aspect-square tabular-nums text-center">
@@ -178,23 +186,6 @@ export default function AbsensiDataPemantauanSiswaItem({
           {/* CLASS & TEACHER INFORMATION */}
           {(fields.kelas || fields.pengajar) && (
             <div className="grid grid-cols-1 gap-1">
-              {fields.statusTerakhir && item?.statusTerakhir && (
-                <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-base-content/60">
-                  <div className="flex items-center gap-2">
-                    <LuListChecks size={14} className="shrink-0" /> Absen
-                    Terakhir:
-                  </div>
-                  <span className="truncate">
-                    <Link
-                      href={siswaHref}
-                      className="font-bold btn px-2 py-0 bg-base-300/50 btn-xs"
-                    >
-                      {getStatusConfig(item?.statusTerakhir).label}
-                    </Link>
-                  </span>
-                </div>
-              )}
-
               {persentaseKehadiran !== null && (
                 <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-base-content/60">
                   <div className="flex items-center gap-2">
@@ -209,25 +200,6 @@ export default function AbsensiDataPemantauanSiswaItem({
                 </div>
               )}
 
-              {fields.kelas && item?.kelas && (
-                <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-base-content/60">
-                  <div className="flex items-center gap-2">
-                    <FiBookOpen size={14} className="shrink-0" /> Kelas:{" "}
-                  </div>
-                  <span className="truncate">
-                    {item?.kelas_id ? (
-                      <Link
-                        href={kelasHref}
-                        className="font-bold btn px-2 py-0 bg-base-300/50 btn-xs"
-                      >
-                        {item.kelas}
-                      </Link>
-                    ) : (
-                      item.kelas
-                    )}
-                  </span>
-                </div>
-              )}
               {fields.pengajar && item?.pengajar && (
                 <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-base-content/60">
                   <div className="flex items-center gap-2">

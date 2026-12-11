@@ -33,9 +33,28 @@ function toNumber(value) {
   return Number.isFinite(number) ? number : 0;
 }
 
+const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
 function formatTanggal(value) {
-  const text = String(value || "");
-  return text ? text.slice(0, 10) : "-";
+  const text = String(value || "").slice(0, 10);
+  const match = text.match(DATE_PATTERN);
+
+  if (!match) {
+    return null;
+  }
+
+  const [, year, month, day] = match.map(Number);
+  const date = new Date(year, month - 1, day);
+
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+
+  return text;
 }
 
 function formatPersentaseKehadiran(item) {
@@ -84,6 +103,8 @@ export default function AbsensiDataSiswaItem({
   const fastViewValue = isPersentaseView
     ? formatPersentaseKehadiran(item)
     : toNumber(item?.[fastViewKey]);
+
+  const tanggalAbsensi = formatTanggal(item?.tanggal);
 
   return (
     <div className="collapse collapse-arrow accordion-data-siswa rounded-2xl border border-base-300 bg-base-100 [&.accordion-data-siswa>.collapse-title:after]:top-6">
@@ -155,7 +176,11 @@ export default function AbsensiDataSiswaItem({
                   </p>
                   <p className="text-xs text-base-content/50 flex gap-2 items-center">
                     <FiCalendar className="shrink-0" />
-                    <FormattedDate date={formatTanggal(item.tanggal)} />
+                    {tanggalAbsensi ? (
+                      <FormattedDate date={tanggalAbsensi} />
+                    ) : (
+                      "-"
+                    )}
                   </p>
                 </div>
               </div>

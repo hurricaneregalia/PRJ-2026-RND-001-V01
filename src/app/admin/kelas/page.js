@@ -3,9 +3,13 @@ import Link from "next/link";
 import { connection } from "next/server";
 
 import { listKelas } from "@/repositories/kelas-repository";
-import { listKelasSiswa } from "@/repositories/kelas-siswa-repository";
+import { listJadwal } from "@/repositories/jadwal-repository";
 import { listUsers } from "@/repositories/user-repository";
-import DaftarKelas from "@/components/ui/daftar-kelas";
+import DataKelas from "@/components/ui/data-kelas";
+import SectionWrapper from "@/components/layout/section-wrapper";
+import TitleH1 from "@/components/ui/title-h1";
+import StatistikDataPengajar from "@/components/ui/statistik-data-pengajar";
+import LinkTambahData from "@/components/ui/link-tambah-data";
 
 export const instant = false;
 
@@ -15,21 +19,10 @@ export const metadata = {
 
 export default async function DaftarKelasPage() {
   await connection();
-  const kelas = await listKelas();
-  const memberships = await listKelasSiswa();
+  const [kelas, jadwal] = await Promise.all([listKelas(), listJadwal()]);
   const users = await listUsers();
-  const userById = new Map(users.map((item) => [item.user_id, item]));
-  const activeCountByKelas = new Map();
+  const teachers = users.filter((item) => item.role === "Pengajar");
   const activeCountByTeacher = new Map();
-
-  memberships
-    .filter((item) => item.status_keanggotaan === "aktif")
-    .forEach((item) => {
-      activeCountByKelas.set(
-        item.kelas_id,
-        (activeCountByKelas.get(item.kelas_id) || 0) + 1,
-      );
-    });
 
   kelas
     .filter((item) => item.status_kelas === "aktif")
@@ -40,43 +33,31 @@ export default async function DaftarKelasPage() {
       );
     });
 
-  const kelasData = kelas.map((item) => {
-    const pengajar = userById.get(item.pengajar_id);
-    const terisi = activeCountByKelas.get(item.kelas_id) || 0;
-    const kapasitas = Number(item.kapasitas) || 0;
+  const pengajarData = teachers.map((item) => {
+    const jumlahKelas = activeCountByTeacher.get(item.user_id) || 0;
+    const limitKelas = Number(item.limit_kelas) || 0;
 
     return {
-      kelas_id: item.kelas_id,
-      nama_kelas: item.nama_kelas,
-      pengajar_id: item.pengajar_id,
-      nama_pengajar: pengajar?.name || "-",
-      kapasitas,
-      terisi,
-      sisa: kapasitas - terisi,
-      status_kelas: item.status_kelas,
-      teacherTerisi: activeCountByTeacher.get(item.pengajar_id) || 0,
-      teacherLimit: Number(pengajar?.limit_kelas) || 0,
+      user_id: item.user_id,
+      nama_pengajar: item.name,
+      photo_url: item.photo_url,
+      jenis_kelamin: item.jenis_kelamin,
+      limit_kelas: limitKelas,
+      jumlah_kelas: jumlahKelas,
+      sisa_kuota_kelas: Math.max(0, limitKelas - jumlahKelas),
     };
   });
 
   return (
     <main>
-      <header>
-        <h1>Data Kelas</h1>
-        <p>Kelola kelas bimbingan.</p>
-        <p>
-          <Link href="/admin">Dashboard</Link> /{" "}
-          <Link href="/admin/kelas">Manajemen Kelas</Link>
-        </p>
-        <p>
-          <Link href="/admin/kelas/tambah">+ Tambah Kelas</Link>
-        </p>
-      </header>
-
-      <section>
-        <h2>Daftar Kelas</h2>
-        <DaftarKelas data={kelasData} />
-      </section>
+      <TitleH1>Daftar Kelas</TitleH1>
+      <SectionWrapper>
+        <StatistikDataPengajar data={pengajarData} />
+        <div className=" flex items-center justify-end">
+          <LinkTambahData hrefLink="/admin/kelas/tambah" textLink="Kelas" />
+        </div>
+        <DataKelas data={kelas} jadwal={jadwal} />
+      </SectionWrapper>
     </main>
   );
 }

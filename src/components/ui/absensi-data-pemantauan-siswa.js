@@ -20,11 +20,14 @@ export default function AbsensiDataPemantauanSiswa({
   status = "Status Terakhir",
   data = [],
   sortBy: initialSortBy = "tanggal",
+  sortByAlfa = false,
   role = "admin",
   showFields = {},
   sortId = "sort-1",
 }) {
-  const [sortBy, setSortBy] = useState(initialSortBy);
+  const [sortBy, setSortBy] = useState(
+    sortByAlfa === true ? "alfa" : initialSortBy,
+  );
 
   const fields = {
     ...DEFAULT_FIELDS,

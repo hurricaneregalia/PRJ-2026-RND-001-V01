@@ -46,7 +46,7 @@ export default function FormIsiAbsensiSiswa({ data = [], action, topik = "", ope
                       type="radio"
                       name={`status_${detailId}`}
                       value={status}
-                      defaultChecked={status === "hadir"}
+                      defaultChecked={status === item.status_kehadiran}
                     />{" "}
                     {STATUS_LABELS[status]}{" "}
                   </label>

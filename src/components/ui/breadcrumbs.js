@@ -26,7 +26,7 @@ export default function Breadcrumbs() {
   };
 
   return (
-    <div className="breadcrumbs text-sm px-4">
+    <div className="breadcrumbs text-sm px-4 my-4">
       <ul>
         <li className=" cursor-pointer">
           <Link href="/">Home</Link>
